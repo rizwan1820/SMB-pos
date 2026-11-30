@@ -59,6 +59,8 @@ jobs:
         run: npm ci
       - name: Lint frontend
         run: npm run lint
+      - name: Generate Next.js route and layout types
+        run: node node_modules/next/dist/bin/next typegen
       - name: Check TypeScript
         run: node node_modules/typescript/bin/tsc --noEmit --incremental false
       - name: Build frontend without an application API endpoint

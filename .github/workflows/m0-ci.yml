@@ -1,0 +1,76 @@
+name: M0 engineering checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.2'
+      - name: Install existing pinned Python requirements
+        run: |
+          python -m venv .venv
+          & .\.venv\Scripts\python.exe -m pip install --no-input --disable-pip-version-check -r requirements.txt
+      - name: Check Python dependency metadata
+        run: |
+          & .\.venv\Scripts\python.exe -m pip check
+      - name: Run offline guard tests
+        run: |
+          & .\.venv\Scripts\python.exe -m unittest discover -s tests/foundation -p test_m0_guard.py -v
+      - name: Parse backend, migration and foundation Python
+        run: |
+          & .\.venv\Scripts\python.exe -c "import ast; from pathlib import Path; paths=list(Path('app').rglob('*.py'))+list(Path('migrations').rglob('*.py'))+list(Path('tests/foundation').glob('*.py')); [ast.parse(p.read_text(encoding='utf-8')) for p in paths]; print('Python syntax PASS:',len(paths),'files')"
+      - name: Check static Alembic graph
+        run: |
+          & .\.venv\Scripts\python.exe -m alembic heads
+
+  frontend:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26.5.0'
+          package-manager-cache: false
+      - name: Install locked frontend dependencies
+        run: npm ci
+      - name: Lint frontend
+        run: npm run lint
+      - name: Check TypeScript
+        run: node node_modules/typescript/bin/tsc --noEmit --incremental false
+      - name: Build frontend without an application API endpoint
+        env:
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:0
+        run: npm run build
+
+  tenant-isolation-stop-ship:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Block release while TEN-03 fails
+        run: |
+          Write-Error 'TEN-03 STOP-SHIP: non-owner runtime sees both synthetic tenants; RLS is absent on 20 application tables. M1 must replace this gate with guarded runtime denial tests.'
+          exit 1

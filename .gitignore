@@ -3,4 +3,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .env
+.env.test
+/tests/foundation/.m0-backups/
+
+# Local-only POS references: original archives, unsanitized images and preservation records.
+/.local-only/pos-references/
+# Prevent reintroduced original reference archives from ordinary staging.
+/docs/reference/*.zip
 

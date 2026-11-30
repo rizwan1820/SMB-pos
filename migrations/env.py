@@ -1,13 +1,12 @@
 from logging.config import fileConfig
 import os
-from pathlib import Path
 
-from dotenv import load_dotenv
-from sqlalchemy.engine.url import make_url
+from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 
 from alembic import context
 from app.database.base import Base
-from app.database.connection import engine
+from app.database.m0_test_guard import M0GuardError, check_url, load_test_settings, verify_connection
 import app.models  # noqa: F401
 
 # this is the Alembic Config object, which provides
@@ -19,17 +18,13 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-
-database_url = os.getenv("DATABASE_URL")
-
-if not database_url:
-    raise RuntimeError("DATABASE_URL is missing from .env")
-
-database_url = make_url(database_url)
-
-if database_url.drivername in {"postgres", "postgresql", "postgresql+psycopg2"}:
-    database_url = database_url.set(drivername="postgresql+psycopg")
+def approved_m0_url() -> str:
+    if os.getenv("M0_TEST_MODE") != "1":
+        raise M0GuardError("M0 migration requires explicit test mode")
+    settings = load_test_settings()
+    raw_url = settings.get("M0_TEST_DATABASE_URL", "")
+    check_url(raw_url, "smb_pos_m0_migrator")
+    return raw_url
 
 target_metadata = Base.metadata
 
@@ -52,7 +47,7 @@ def run_migrations_offline() -> None:
 
     """
     context.configure(
-        url=database_url.render_as_string(hide_password=False),
+        url=approved_m0_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -69,13 +64,19 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
-    with engine.connect() as connection:
-        context.configure(
-            connection=connection, target_metadata=target_metadata
-        )
+    raw_url = approved_m0_url()
+    verify_connection(raw_url, "smb_pos_m0_migrator")
+    engine = create_engine(make_url(raw_url).set(drivername="postgresql+psycopg"), connect_args={"sslmode": "require", "connect_timeout": 8})
+    try:
+        with engine.connect() as connection:
+            context.configure(
+                connection=connection, target_metadata=target_metadata
+            )
 
-        with context.begin_transaction():
-            context.run_migrations()
+            with context.begin_transaction():
+                context.run_migrations()
+    finally:
+        engine.dispose()
 
 
 if context.is_offline_mode():

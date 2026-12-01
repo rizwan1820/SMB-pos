@@ -50,8 +50,12 @@ def verify_runner(raw_url: str, *, database: str, role: str) -> None:
                     rolsuper, rolbypassrls
                     FROM pg_roles WHERE rolname=current_user""")
                 db, user, version, port, address, superuser, bypass = cur.fetchone()
+                if not address:
+                    raise RunnerGuardError("Live runner server address missing")
+                # PostgreSQL inet text may include a network prefix (for example /32).
+                server_ip = ip_address(address.split("/", 1)[0])
                 if (db != database or user != role or version // 10000 != 17 or
-                        port != 5432 or not ip_address(address).is_private or
+                        port != 5432 or not server_ip.is_private or
                         superuser or bypass):
                     raise RunnerGuardError("Live runner database identity or role mismatch")
                 conn.rollback()

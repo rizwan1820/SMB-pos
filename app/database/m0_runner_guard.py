@@ -57,8 +57,10 @@ def verify_runner(raw_url: str, *, database: str, role: str) -> None:
                 conn.rollback()
     except RunnerGuardError:
         raise
-    except Exception:
-        raise RunnerGuardError("Runner connection or identity check failed") from None
+    except Exception as exc:
+        code = getattr(exc, "sqlstate", None)
+        suffix = f" SQLSTATE={code}" if code else ""
+        raise RunnerGuardError(f"Runner connection or identity check failed ({type(exc).__name__}{suffix})") from None
 
 
 def runner_url(database: str, role: str = "m0_migrator") -> str:

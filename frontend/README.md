@@ -2,17 +2,19 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Run commands from `frontend/`. Use npm with the existing `package-lock.json` (lockfile v3). Follow [root engineering rules](../AGENTS.md) and obtain approval before installing or changing dependencies. After install approval, restore locked dependencies:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+npm ci
 ```
+
+Then run the development server:
+
+```powershell
+npm run dev
+```
+
+Other declared scripts are `npm run build`, `npm run start` (after a successful build), and `npm run lint`. For a type check without emitted cache, use `node node_modules/typescript/bin/tsc --noEmit --incremental false`. These are available commands, not claims of successful execution; see the root command table for dated evidence. Frontend/browser test tooling is NOT ESTABLISHED and is a milestone 0 prerequisite. Do not introduce alternative package-manager lockfiles.
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 

@@ -1,9 +1,18 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Frontend engineering instructions
 
-# This is NOT the Next.js you know
+Read and follow [../AGENTS.md](../AGENTS.md) in full. All root engineering requirements, stable rule IDs, product requirements, approval gates and stop-ship rules apply here without exception. This file adds frontend guidance only; reconcile any conflict with the owner before edits (DOC-03). `frontend/CLAUDE.md` continues to reference this file through `@AGENTS.md`.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+- Use root [PLANS.md](../PLANS.md) and [code_review.md](../code_review.md). LITE applies only to authorized non-sensitive work; auth/session, tenant cache/query, money, stock, dependency and cross-module changes require FULL approval.
+- Run frontend commands from `frontend/`. Use npm and the existing `package-lock.json`; use `npm ci` only after install approval. Do not introduce alternative lockfiles or add/upgrade dependencies without DEP-01–02 approval.
+- Declared scripts: `npm run dev`, `npm run build`, `npm run start`, `npm run lint`. Type check: `node node_modules/typescript/bin/tsc --noEmit --incremental false`. See the root command table for historical execution evidence; declarations are not PASS results. Test/browser tooling is NOT ESTABLISHED.
+- Retain Next.js App Router and existing shared components in `components/`, React Query provider, domain components and API helpers under `app/`. Follow approved Balansa-inspired patterns, keyboard/scanner behavior and loading/error/empty states; approved shared UI/UX policy remains PENDING; use the current draft inventory and approval status in `../docs/README.md`.
+- Apply TEN-06 to query keys, identity/business/authorized branch scope, cancellation, cache clearing and stale responses. UI visibility is not authorization (AUTH-01); server permissions and server-calculated money remain authoritative (MON-01–03).
+- Apply TXN-04 to ambiguous posting responses; do not display unconfirmed success. Offline posting remains disabled (OFF-01); printing and AI must not block or duplicate checkout (OFF-02/AI-01).
+- Keep secrets out of browser code and NEXT_PUBLIC_* variables (SEC-04). Preserve root validation, privacy, dependency and evidence requirements. No build/static check establishes runtime or production readiness.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+- Apply DOC-04-08: inspect relevant module reference indexes and sanitized screenshots before UI design; record actual paths and versions in the task plan. Balansa is the primary reference, with approximately 90% familiarity as a qualitative goal. Preserve documented features even without screenshots; never infer hidden policy or copy unnecessary third-party branding/assets.
+- Reuse existing design tokens and shared components for typography, spacing, colors, buttons, dialogs, tables and status indicators. Keep sidebar groups, labels, active states and navigation consistent with approved scope; do not expose unapproved future branches or modules as working features.
+- Reuse standard listing patterns: search, filters, allowlisted sorting, bounded pagination, selection, actions and permission-aware columns. Keep form layouts, field labels, validation, confirmation dialogs and errors consistent; server validation and authorization remain authoritative.
+- Preserve keyboard/scanner-friendly POS workflows, predictable focus and tab order, accessible labels, dialog focus/return, keyboard-operable controls and non-color status cues. Scanner input must not trigger unintended checkout actions. Check responsive layouts at relevant counter/tablet/mobile sizes without losing essential actions or data.
+- Specify loading, empty, validation, error, success and permission-denied states, including safe retry/recovery and disabled action explanations without leaking data. Use existing layout patterns for features without reference images; document original fields, actions and flow in the plan and obtain owner approval for material new design/business decisions.
+- Alternate navigation must call the same authoritative inventory, payment, return and financial services; frontend calculations are previews only. Preserve traceability and sanitized acceptance evidence; do not commit private reference archives or sensitive screenshots.

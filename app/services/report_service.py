@@ -3,7 +3,7 @@ from decimal import Decimal
 from importlib import import_module
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, select
 
 from app.database.connection import SessionLocal
 from app.models.customer import Customer
@@ -147,7 +147,7 @@ def get_dashboard(range_name, start_date, end_date, current_user):
             end_date,
         )
 
-        sales_row = (
+        sales = (
             completed_orders_query(
                 db,
                 current_user.business_id,
@@ -155,23 +155,20 @@ def get_dashboard(range_name, start_date, end_date, current_user):
                 end_at,
             )
             .with_entities(
-                func.coalesce(func.sum(Order.total_amount), 0),
-                func.count(Order.id),
+                func.coalesce(func.sum(Order.total_amount), 0).label("total_sales"),
+                func.count(Order.id).label("order_count"),
             )
-            .one()
+            .subquery()
         )
 
-        total_refunds = completed_refunds_query(
+        refunds = completed_refunds_query(
             db,
             current_user.business_id,
             start_at,
             end_at,
-        ).with_entities(func.coalesce(func.sum(Refund.amount), 0)).scalar()
+        ).with_entities(func.coalesce(func.sum(Refund.amount), 0)).scalar_subquery()
 
-        total_sales = decimal_value(sales_row[0])
-        order_count = sales_row[1]
-        total_refunds = decimal_value(total_refunds)
-        products_sold = (
+        products = (
             db.query(func.coalesce(func.sum(OrderItem.quantity), 0))
             .join(Order, Order.id == OrderItem.order_id)
             .filter(
@@ -180,8 +177,21 @@ def get_dashboard(range_name, start_date, end_date, current_user):
                 Order.created_at >= start_at,
                 Order.created_at < end_at,
             )
-            .scalar()
+            .scalar_subquery()
         )
+        low_stock = low_stock_query(db, current_user.business_id).subquery()
+        # Independent scalar aggregates avoid row multiplication between items,
+        # refunds and stock. Preserve every existing tenant/status/date predicate.
+        row = db.execute(select(
+            sales.c.total_sales,
+            sales.c.order_count,
+            refunds.label("total_refunds"),
+            products.label("products_sold"),
+            select(func.count()).select_from(low_stock).scalar_subquery().label("low_stock_count"),
+        )).one()
+        total_sales = decimal_value(row.total_sales)
+        order_count = row.order_count
+        total_refunds = decimal_value(row.total_refunds)
         average_order_value = (
             total_sales / Decimal(order_count)
             if order_count
@@ -193,12 +203,9 @@ def get_dashboard(range_name, start_date, end_date, current_user):
             "order_count": order_count,
             "total_refunds": total_refunds,
             "net_sales": total_sales - total_refunds,
-            "products_sold": decimal_value(products_sold),
+            "products_sold": decimal_value(row.products_sold),
             "average_order_value": average_order_value,
-            "low_stock_count": low_stock_query(
-                db,
-                current_user.business_id,
-            ).count(),
+            "low_stock_count": row.low_stock_count,
         }
 
     finally:

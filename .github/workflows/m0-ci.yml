@@ -32,6 +32,13 @@ jobs:
       - name: Run offline guard tests
         run: |
           & .\.venv\Scripts\python.exe -m unittest discover -s tests/foundation -p test_m0_guard.py -v
+      - name: Run synthetic M1.1 security and business tests
+        env:
+          DATABASE_URL: postgresql+psycopg://synthetic:synthetic@127.0.0.1:1/synthetic
+          SUPABASE_URL: https://synthetic.invalid
+          SUPABASE_KEY: synthetic-test-only
+        run: |
+          & .\.venv\Scripts\python.exe -m unittest discover -s tests/m1 -p 'test_*.py'
       - name: Parse backend, migration and foundation Python
         run: |
           & .\.venv\Scripts\python.exe -c "import ast; from pathlib import Path; paths=list(Path('app').rglob('*.py'))+list(Path('migrations').rglob('*.py'))+list(Path('tests/foundation').glob('*.py')); [ast.parse(p.read_text(encoding='utf-8')) for p in paths]; print('Python syntax PASS:',len(paths),'files')"
@@ -59,6 +66,10 @@ jobs:
         run: npm ci
       - name: Lint frontend
         run: npm run lint
+      - name: Test session and cache boundaries
+        run: |
+          node --experimental-strip-types --test tests/session-cache.test.mjs
+          node node_modules/vitest/vitest.mjs run
       - name: Generate Next.js route and layout types
         run: node node_modules/next/dist/bin/next typegen
       - name: Check TypeScript
@@ -108,3 +119,35 @@ jobs:
           M0_RUNNER_TEST_MODE: '1'
           M0_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
         run: python -m tests.foundation.m0_runner_recovery
+
+  m1-1-migration-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres@sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install existing pinned Python requirements
+        run: python -m pip install --no-input --disable-pip-version-check -r requirements.txt
+      - name: Validate fresh and populated M1.1 migration
+        env:
+          M0_RUNNER_TEST_MODE: '1'
+          M0_SERVICE_CONTAINER_ID: ${{ job.services.postgres.id }}
+        run: python -m tests.m1.m1_runner_migration

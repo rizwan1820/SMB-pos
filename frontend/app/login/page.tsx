@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { beginSessionTransition, endSessionTransition, retireCache } from "@/components/session-cache"
 import { Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -17,6 +19,7 @@ import { Input } from "@/components/ui/input"
 
 export default function LoginPage() {
   const router = useRouter()
+  const queryClient = useQueryClient()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -28,12 +31,17 @@ export default function LoginPage() {
     setLoading(true)
     setError(null)
 
+    let transition: string | null = null
     try {
+      // Other tabs stay hidden until the cookie transition completes.
+      transition = beginSessionTransition()
+      await retireCache(queryClient)
       const response = await fetch(
         `${process.env.NEXT_PUBLIC_API_URL}/login`,
         {
           method: "POST",
           credentials: "include",
+          signal: AbortSignal.timeout(30_000),
           headers: {
             "Content-Type": "application/json",
           },
@@ -49,19 +57,12 @@ export default function LoginPage() {
         return
       }
 
-      const meResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/me`, {
-        credentials: "include",
-      })
-
-      if (meResponse.ok) {
-        router.push("/dashboard")
-        return
-      }
-
-      setError("Unable to verify your session.")
+      // The guarded layout verifies /me before showing content and routes admins.
+      router.push("/dashboard")
     } catch {
       setError("Unable to sign in. Check your connection and try again.")
     } finally {
+      if (transition) endSessionTransition(transition)
       setLoading(false)
     }
   }

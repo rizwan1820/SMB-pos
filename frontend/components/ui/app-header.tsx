@@ -4,11 +4,14 @@ import { Loader2, User } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { notifySessionChange } from "@/components/session-cache"
 
 export function AppHeader({
   userName,
+  onLogout,
 }: {
   userName: string
+  onLogout: () => void
 }) {
   const router = useRouter()
   const [loggingOut, setLoggingOut] = useState(false)
@@ -30,6 +33,8 @@ export function AppHeader({
         return
       }
 
+      onLogout()
+      notifySessionChange()
       router.push("/login")
     } catch {
       setLoggingOut(false)

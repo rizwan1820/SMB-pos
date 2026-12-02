@@ -1,4 +1,7 @@
-from app.auth.supabase_auth import supabase
+from contextlib import closing
+
+from app.auth.supabase_auth import new_auth_client, supabase
+from app.auth.actor import resolve_actor
 from app.database.connection import SessionLocal
 from app.models.business import Business
 from app.models.profile import Profile
@@ -128,13 +131,24 @@ def get_users(current_user):
 
 def login_user(user):
     try:
-        response = supabase.auth.sign_in_with_password({
-            "email": user.email,
-            "password": user.password
-        })
+        with closing(new_auth_client().auth) as auth:
+            response = auth.sign_in_with_password({
+                "email": user.email,
+                "password": user.password
+            })
 
+        if response.session is None or response.user is None:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+
+        db = SessionLocal()
+        try:
+            resolve_actor(db, response.user.id)
+        finally:
+            db.close()
         return response.session
 
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(
             status_code=401,

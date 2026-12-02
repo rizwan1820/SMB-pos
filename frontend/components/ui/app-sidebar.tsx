@@ -31,6 +31,16 @@ export function AppSidebar({
       </div>
 
       <nav className="flex flex-col gap-2">
+        {isPlatformAdmin ? (
+          <Link
+            href="/admin/businesses"
+            className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          >
+            <Building2 size={18} />
+            Businesses
+          </Link>
+        ) : (
+          <>
         <Link
           href="/dashboard"
           className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
@@ -127,15 +137,8 @@ export function AppSidebar({
           Users
         </Link>
 
-        {isPlatformAdmin ? (
-          <Link
-            href="/admin/businesses"
-            className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
-          >
-            <Building2 size={18} />
-            Businesses
-          </Link>
-        ) : null}
+          </>
+        )}
       </nav>
     </aside>
   )

@@ -1,4 +1,5 @@
 "use client"
+import { sessionFetch } from "@/components/session-cache"
 
 import { useQuery } from "@tanstack/react-query"
 import Link from "next/link"
@@ -58,7 +59,7 @@ async function getInvoices(filters: {
   }
 
   const query = params.toString()
-  const response = await fetch(apiUrl(`/invoices${query ? `?${query}` : ""}`), {
+  const response = await sessionFetch(apiUrl(`/invoices${query ? `?${query}` : ""}`), {
     credentials: "include",
   })
 

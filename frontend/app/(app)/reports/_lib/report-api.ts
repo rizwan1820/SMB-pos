@@ -1,3 +1,4 @@
+import { sessionFetch } from "@/components/session-cache"
 import type {
   CustomersReport,
   DashboardReport,
@@ -33,7 +34,7 @@ function reportQuery(rangeState: DateRangeState) {
 }
 
 async function fetchJson<T>(endpoint: string): Promise<T> {
-  const response = await fetch(apiUrl(endpoint), {
+  const response = await sessionFetch(apiUrl(endpoint), {
     credentials: "include",
   })
 

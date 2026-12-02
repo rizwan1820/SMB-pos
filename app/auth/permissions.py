@@ -5,6 +5,7 @@ from app.auth.dependencies import get_current_user
 from app.database.connection import SessionLocal
 from app.models.permission import Permission
 from app.models.role_permission import RolePermission
+from app.models.role import Role
 
 
 def require_permission(permission_name: str):
@@ -19,8 +20,10 @@ def require_permission(permission_name: str):
                     RolePermission,
                     RolePermission.permission_id == Permission.id
                 )
+                .join(Role, Role.id == RolePermission.role_id)
                 .where(
                     RolePermission.role_id == current_user.role_id,
+                    Role.business_id == current_user.business_id,
                     Permission.name == permission_name
                 )
             )

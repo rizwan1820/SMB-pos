@@ -1,0 +1,211 @@
+import { act, useEffect } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import AppLayout from "../app/(app)/layout"
+import { beginSessionTransition, endSessionTransition, notifySessionChange } from "../components/session-cache"
+
+const replace = vi.fn()
+const router = { replace }
+const clear = vi.fn()
+const cancelQueries = vi.fn(async () => undefined)
+const queryClient = { clear, cancelQueries }
+let currentPath = "/dashboard"
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  usePathname: () => currentPath,
+}))
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => queryClient,
+}))
+vi.mock("../components/query-provider", () => ({
+  QueryProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock("../components/ui/app-sidebar", () => ({
+  AppSidebar: () => <aside>Navigation</aside>,
+}))
+vi.mock("../components/ui/app-header", () => ({
+  AppHeader: () => <header>Header</header>,
+}))
+
+let container: HTMLDivElement
+let root: Root
+const actorA = { id: "a", business_id: "business-a", role_id: "role-a", name: "A", is_platform_admin: false }
+const actorB = { id: "b", business_id: "business-b", role_id: "role-b", name: "B", is_platform_admin: false }
+async function settleSession() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
+}
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8001")
+  vi.stubGlobal("fetch", vi.fn())
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  currentPath = "/dashboard"
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  container.remove()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.clearAllMocks()
+})
+
+it("remounts tenant content after a cross-tab session switch", async () => {
+  const fetchMock = vi.mocked(fetch)
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(actorB), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "smb-pos:session-change" })))
+  await settleSession()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(container.textContent).toContain("Tenant content")
+  expect(clear).toHaveBeenCalled()
+})
+
+it("hides mounted tenant content and redirects on same-tab invalidation", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  await act(async () => notifySessionChange())
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/login")
+})
+
+it("redirects platform actors away from ordinary tenant routes", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ...actorA, is_platform_admin: true }), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/admin/businesses")
+})
+
+it("keeps the old actor hidden while login changes cookies and rechecks after completion", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  const transition = await act(async () => beginSessionTransition())
+  expect(container.textContent).not.toContain("Tenant content")
+  await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: `smb-pos:session-transition:${transition}` })))
+  expect(container.textContent).not.toContain("Tenant content")
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorB), { status: 200 }))
+  await act(async () => endSessionTransition(transition))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
+})
+
+it("rejects a delayed old /me response during a session transition", async () => {
+  let resolveOld!: (response: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { resolveOld = resolve }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  const transition = await act(async () => beginSessionTransition())
+  await act(async () => resolveOld(new Response(JSON.stringify(actorA), { status: 200 })))
+  expect(container.textContent).not.toContain("Tenant content")
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorB), { status: 200 }))
+  await act(async () => endSessionTransition(transition))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+})
+
+it("keeps content hidden until both concurrent login transitions finish", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  const first = await act(async () => beginSessionTransition())
+  const second = await act(async () => beginSessionTransition())
+  await act(async () => endSessionTransition(second))
+  expect(container.textContent).not.toContain("Tenant content")
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorB), { status: 200 }))
+  await act(async () => endSessionTransition(first))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+})
+
+it("coalesces overlapping focus and visibility checks without remounting the verified workspace", async () => {
+  const mounted = vi.fn()
+  function Workspace() {
+    useEffect(() => { mounted() }, [])
+    return <p>Tenant content</p>
+  }
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+  let finish!: (response: Response) => void
+  vi.mocked(fetch).mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve }))
+  await act(async () => {
+    window.dispatchEvent(new Event("focus"))
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
+  // Mounted data may remain only inside a hidden, inert workspace while checking.
+  expect(container.querySelector("[hidden][inert]")?.textContent).toContain("Tenant content")
+  await act(async () => finish(new Response(JSON.stringify(actorA), { status: 200 })))
+  await settleSession()
+  expect(container.querySelector("[hidden]")).toBeNull()
+  expect(mounted).toHaveBeenCalledTimes(1)
+})
+
+it("never coalesces a session invalidation into an older in-flight focus check", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  let finishOld!: (response: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishOld = resolve }))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  let finishNew!: (response: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finishNew = resolve }))
+  await act(async () => notifySessionChange())
+  expect(container.textContent).not.toContain("Tenant content")
+  await act(async () => finishOld(new Response(JSON.stringify(actorA), { status: 200 })))
+  expect(container.textContent).not.toContain("Tenant content")
+  await act(async () => finishNew(new Response(JSON.stringify(actorB), { status: 200 })))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3)
+})
+
+it("discards preserved workspace when focus revalidation fails", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("", { status: 401 }))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  await settleSession()
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/login")
+})
+
+it("replaces the workspace when focus revalidation detects a different role", async () => {
+  const mounted = vi.fn()
+  function Workspace() {
+    useEffect(() => { mounted() }, [])
+    return <p>Tenant content</p>
+  }
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ ...actorA, role_id: "new-role" }), { status: 200 }))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  await settleSession()
+  expect(mounted).toHaveBeenCalledTimes(2)
+  expect(clear).toHaveBeenCalled()
+})
+
+it("does not revalidate the workspace for ordinary page navigation", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Dashboard</p></AppLayout>))
+  await settleSession()
+  currentPath = "/products"
+  await act(async () => root.render(<AppLayout><p>Products</p></AppLayout>))
+  await settleSession()
+  expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
+  expect(container.textContent).toContain("Products")
+})

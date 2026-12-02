@@ -221,9 +221,10 @@ def get_stock_receipt(receipt_id, current_user):
                 Supplier,
                 Supplier.id == StockReceipt.supplier_id,
             )
-            .outerjoin(
+            .join(
                 Profile,
-                Profile.id == StockReceipt.created_by,
+                (Profile.id == StockReceipt.created_by)
+                & (Profile.business_id == current_user.business_id),
             )
             .filter(
                 StockReceipt.id == receipt_id,

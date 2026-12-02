@@ -1,4 +1,5 @@
 "use client"
+import { sessionFetch } from "@/components/session-cache"
 
 import { FormEvent, useEffect, useState } from "react"
 import { Building2, Loader2 } from "lucide-react"
@@ -43,7 +44,7 @@ function apiUrl(endpoint: string) {
 }
 
 async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(apiUrl(endpoint), {
+  const response = await sessionFetch(apiUrl(endpoint), {
     ...init,
     credentials: "include",
     headers: {

@@ -1,4 +1,5 @@
 "use client"
+import { assertCurrentSession, currentSessionGeneration, sessionFetch } from "@/components/session-cache"
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
@@ -112,7 +113,7 @@ export default function InvoicePage() {
       setError(null)
 
       try {
-        const response = await fetch(
+        const response = await sessionFetch(
           apiUrl(`/invoices/${params.invoice_id}`),
           {
             credentials: "include",
@@ -187,9 +188,10 @@ export default function InvoicePage() {
 
     setDownloading(true)
     setError(null)
+    const generation = currentSessionGeneration()
 
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
         apiUrl(`/invoices/${params.invoice_id}/pdf`),
         {
           credentials: "include",
@@ -202,6 +204,7 @@ export default function InvoicePage() {
       }
 
       const blob = await response.blob()
+      assertCurrentSession(generation)
       const url = URL.createObjectURL(blob)
       const link = document.createElement("a")
 

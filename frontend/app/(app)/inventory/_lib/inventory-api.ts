@@ -1,3 +1,4 @@
+import { sessionFetch } from "@/components/session-cache"
 import {
   InventoryAction,
   InventoryFormState,
@@ -18,7 +19,7 @@ function apiUrl(endpoint: string) {
 }
 
 async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(apiUrl(endpoint), {
+  const response = await sessionFetch(apiUrl(endpoint), {
     ...init,
     credentials: "include",
     headers: {

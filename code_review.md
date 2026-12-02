@@ -63,6 +63,8 @@ S1 stop-ship → REQUEST CHANGES, no merge/release. S2 fix before release; S3 ow
 - [ ] SEC-02–05 (S1): parameterized SQL, escaped text/PDF, resource restrictions, cookies/CORS/CSRF, secrets/PII redaction, safe uploads, retention and prompt-injection boundaries. [CI/MANUAL]
 
 ## 10. UI and operations (UI, checkout, availability)
+
+- [ ] TST-04/OFF-03 (S2): applicable feature performance targets, before/after measurements and request/query counts are recorded with environment and remaining bottlenecks; security/correctness are preserved and unmeasured targets are not marked PASS. [MANUAL]
 - [ ] DOC-01/OFF-02 (S2): approved Balansa patterns, shared components, keyboard/scanner, loading/error/empty states, currency/time/precision, large catalog pagination. [MANUAL]
 - [ ] TEN-06/TXN-04/OFF-01 (S1): no stale tenant data or false posting success, offline status visible. [CI]
 - [ ] OFF-03 (S2): latency impact, safe monitoring/alerts, rollback and recovery targets/evidence. [CI/MANUAL]

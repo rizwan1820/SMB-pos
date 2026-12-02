@@ -1,11 +1,12 @@
 
 import os
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token
+from app.auth.session_revocation import revoke_request_session
 from app.schemas.user import UserCreate
 from app.schemas.user import UserLogin
 from app.services import user_service
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 IS_PRODUCTION = ENVIRONMENT == "production"
@@ -18,7 +19,8 @@ def create_user(
     user: UserCreate,
     current_user=Depends(get_current_user),
 ):
-    return user_service.create_user(user, current_user)
+    # No approved membership-creation policy exists yet. Fail closed.
+    raise HTTPException(status_code=403, detail="User creation pending approved membership policy")
 
 
 @router.get("/users")
@@ -52,11 +54,16 @@ def login(user: UserLogin, response: Response):
     }
 
 @router.get("/me")
-def get_me(current_user = Depends(get_current_user)):
+def get_me(current_user = Depends(get_authenticated_actor)):
     return user_service.current_user_response(current_user)
 
 @router.post("/logout")
-def logout(response: Response):
+def logout(
+    response: Response,
+    token: str | None = Depends(get_optional_session_token),
+    refresh_token: str | None = Cookie(default=None),
+):
+    revoke_request_session(token, refresh_token)
     response.delete_cookie(
         key="access_token",
         secure=IS_PRODUCTION,

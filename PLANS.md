@@ -94,6 +94,8 @@ Human re-runs or witnesses critical checks; record evidence. Never use real cust
 Date, completed steps, blockers, revised approvals. Final: actual files changed, acceptance results, verification table reference, unverified behavior, dependencies, migration status, risks/severity, recovery path, next task, independent reviewer and owner acceptance. Only owner marks COMPLETE.
 
 ## Shared planning fields (LITE and FULL)
+
+- Performance acceptance (owner direction, 2 December 2026): specify applicable user-visible latency targets, request/query counts, representative environment and before/after measurement method alongside functional/security acceptance; record measured results and remaining infrastructure limits, or explain N/A.
 Use for applicable tasks; mark N/A with a reason for documentation-only or non-UI work. These fields do not change tier selection or approval gates.
 
 - Module ID, stable feature IDs and Master requirement IDs; functional specification path/version/section and technical specification path/version/section. Record exact approval evidence separately from draft/proposed text.

@@ -82,11 +82,19 @@ jobs:
   tenant-isolation-stop-ship:
     runs-on: windows-latest
     timeout-minutes: 5
+    needs: [m1-2-rls-fresh, m1-2-rls-populated-restore]
+    if: always()
     steps:
-      - name: Block release while TEN-03 fails
+      - name: Enforce TEN-03 non-owner RLS verification
+        env:
+          FRESH_RESULT: ${{ needs['m1-2-rls-fresh'].result }}
+          UPGRADE_RESULT: ${{ needs['m1-2-rls-populated-restore'].result }}
         run: |
-          Write-Error 'TEN-03 STOP-SHIP: non-owner runtime sees both synthetic tenants; RLS is absent on 20 application tables. M1 must replace this gate with guarded runtime denial tests.'
-          exit 1
+          if ($env:FRESH_RESULT -ne 'success' -or $env:UPGRADE_RESULT -ne 'success') {
+            Write-Error "TEN-03 STOP-SHIP: fresh=$env:FRESH_RESULT populated-upgrade=$env:UPGRADE_RESULT"
+            exit 1
+          }
+          Write-Output 'PASS TEN-03: non-owner RLS fresh install, populated upgrade and isolated restore'
 
   m0-recovery-rehearsal:
     runs-on: ubuntu-latest

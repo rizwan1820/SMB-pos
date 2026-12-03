@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.database.m0_test_guard import PROJECT_URL, load_test_settings, verify_connection
 from tests.m1.link_test_profiles import ACCOUNTS
-from migrations.versions.b72c3d4e5f60_tenant_consistent_keys import revision as NEW_HEAD
+from migrations.versions.c83d4e5f6071_enforce_tenant_rls import revision as NEW_HEAD
 
 
 CUSTOMERS = (
@@ -54,13 +54,19 @@ def main() -> None:
                 elif tuple(existing) != (name, business_id):
                     raise RuntimeError("Synthetic customer ID conflict")
         with runtime.connect() as conn:
-            conn.execute(text("SET TRANSACTION READ ONLY"))
             for customer_id, name, business_id in CUSTOMERS:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                actor_id = next(profile_id for profile_id, _, actor_business, _ in ACCOUNTS
+                                if actor_business == business_id)
+                conn.execute(text("SELECT set_config('app.actor_id', :actor_id, true)"),
+                             {"actor_id": str(actor_id)})
+                conn.execute(text("SELECT set_config('app.business_id', :business_id, true)"),
+                             {"business_id": str(business_id)})
                 row = conn.execute(text("SELECT name, business_id FROM public.customers WHERE id=:id"),
                                    {"id": customer_id}).one()
                 if tuple(row) != (name, business_id):
                     raise RuntimeError("Runtime fixture mismatch")
-            conn.rollback()
+                conn.rollback()
 
         # Override only identity resolution; route and service queries use the real runtime role.
         os.environ["DATABASE_URL"] = runtime_url
@@ -104,9 +110,12 @@ def main() -> None:
                     response = client.get("/customers", params={"search": other[1]})
                     if response.status_code != 200 or response.json() != []:
                         raise RuntimeError("Cross-tenant search exposed data")
+                    response = client.get("/customers", params={"business_id": str(other[2])})
+                    if response.status_code != 200 or [row["id"] for row in response.json()] != [str(own[0])]:
+                        raise RuntimeError("Client-supplied tenant selected another business")
         finally:
             customer_service.tenant_session = original_tenant_session
-        print("PASS: both tenant actors own direct/profile reads 200; cross-tenant IDs/profile reads 404; cross-tenant search empty")
+        print("PASS: own reads 200, sibling IDs 404, sibling search empty, forged tenant selector ignored")
     finally:
         runtime.dispose()
         migrator.dispose()

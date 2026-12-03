@@ -5,6 +5,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import QueuePool
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 from app.database.m0_test_guard import load_test_settings, verify_connection
 from app.auth.actor import Actor
@@ -63,7 +65,37 @@ def main():
                 if tuple(context(db)) != (None, None):
                     raise RuntimeError("Service context leaked into pooled connection")
                 db.rollback()
-        print("PASS: guarded non-owner actor-only and tenant context, commit/rollback rebind, A/B pooled reuse")
+        parallel_engine = create_engine(make_url(raw_url).set(drivername="postgresql+psycopg"),
+                                        connect_args={"sslmode": "require", "connect_timeout": 8},
+                                        poolclass=QueuePool, pool_size=2, max_overflow=0)
+        try:
+            barrier = Barrier(2, timeout=15)
+            parallel_factory = sessionmaker(bind=parallel_engine)
+
+            def check_parallel(account):
+                actor_id, _, business_id, role_id = account
+                sibling_business = next(row[2] for row in ACCOUNTS if row[2] != business_id)
+                actor = Actor(actor_id, "Synthetic", business_id, role_id, "active", False,
+                              datetime.now(timezone.utc))
+                with tenant_session(actor, parallel_factory) as db:
+                    if tuple(context(db)) != (str(actor_id), str(business_id)):
+                        raise RuntimeError("Parallel service context mismatch")
+                    barrier.wait()
+                    if tuple(context(db)) != (str(actor_id), str(business_id)):
+                        raise RuntimeError("Parallel service context changed")
+                    if db.execute(text("SELECT count(*) FROM businesses WHERE id=:id"),
+                                  {"id": business_id}).scalar_one() != 1:
+                        raise RuntimeError("Parallel own business was hidden")
+                    if db.execute(text("SELECT count(*) FROM businesses WHERE id=:id"),
+                                  {"id": sibling_business}).scalar_one() != 0:
+                        raise RuntimeError("Parallel sibling business was visible")
+                    db.rollback()
+
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                list(workers.map(check_parallel, ACCOUNTS))
+        finally:
+            parallel_engine.dispose()
+        print("PASS: guarded non-owner actor-only and tenant context, commit/rollback rebind, A/B pooled reuse and parallel isolation")
     finally:
         engine.dispose()
 

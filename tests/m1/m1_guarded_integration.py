@@ -9,7 +9,7 @@ from app.database.tenant_context import bind_verified_actor
 from app.database.m0_test_guard import load_test_settings, verify_connection
 from tests.foundation.m0_two_tenant_fixture import BUSINESSES
 from tests.m1.link_test_profiles import ACCOUNTS
-from migrations.versions.b72c3d4e5f60_tenant_consistent_keys import revision as NEW_HEAD
+from migrations.versions.c83d4e5f6071_enforce_tenant_rls import revision as NEW_HEAD
 
 
 def main():

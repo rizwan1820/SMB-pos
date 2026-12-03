@@ -8,7 +8,7 @@ from app.auth.supabase_auth import new_auth_client
 from app.database.connection import SessionLocal
 from app.auth.actor import resolve_actor
 from app.auth.platform_audit import record_platform_access
-from app.auth.session_revocation import is_revoked
+from app.auth.session_revocation import is_revoked, require_active_app_session
 from app.database.tenant_context import bind_verified_actor
 
 
@@ -58,7 +58,9 @@ def get_authenticated_actor(token: str = Depends(get_session_token)):
 
     try:
         bind_verified_actor(db, UUID(str(user_id)))
-        return resolve_actor(db, user_id)
+        actor = resolve_actor(db, user_id)
+        require_active_app_session(db, token, actor)
+        return actor
 
     finally:
         db.close()

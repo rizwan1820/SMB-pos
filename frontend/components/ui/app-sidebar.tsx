@@ -137,6 +137,14 @@ export function AppSidebar({
           Users
         </Link>
 
+        <Link
+          href="/settings/roles"
+          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+        >
+          <Users size={18} />
+          Roles
+        </Link>
+
           </>
         )}
       </nav>

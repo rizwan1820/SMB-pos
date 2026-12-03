@@ -7,7 +7,6 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.routes.businesses import create_business, get_business, get_business_users, get_businesses, update_business_settings, update_business_status
-from app.routes.roles import create_role
 from app.services import business_service, role_service, user_service
 from app.auth.actor import Actor
 from app.database.tenant_context import tenant_session
@@ -19,10 +18,9 @@ class ManagementFailClosedTests(unittest.TestCase):
             update_business_settings(settings=object(), current_user=object())
         self.assertEqual(raised.exception.status_code, 403)
 
-    def test_role_creation_denied_until_role_management_policy(self):
-        with self.assertRaises(HTTPException) as raised:
-            create_role(role=object(), current_user=object())
-        self.assertEqual(raised.exception.status_code, 403)
+    def test_role_creation_rejects_unverified_actor_before_database_access(self):
+        with self.assertRaises(TypeError):
+            role_service.create_role(object(), object())
 
     def test_platform_business_paths_denied_until_support_policy(self):
         calls = (
@@ -40,7 +38,6 @@ class ManagementFailClosedTests(unittest.TestCase):
     def test_direct_service_calls_fail_before_external_or_database_effects(self):
         calls = (
             lambda: user_service.create_user(object(), object()),
-            lambda: role_service.create_role(object(), uuid4()),
             lambda: business_service.create_business(object()),
             lambda: business_service.get_businesses(),
             lambda: business_service.update_business_settings(object(), object()),

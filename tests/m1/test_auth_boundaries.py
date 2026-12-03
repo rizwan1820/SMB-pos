@@ -54,11 +54,13 @@ class AuthBoundaryTests(unittest.TestCase):
         with patch.object(dependencies, "is_revoked", return_value=False), \
              patch.object(dependencies, "new_auth_client") as provider, \
              patch.object(dependencies, "SessionLocal", return_value=db), \
-             patch.object(dependencies, "resolve_actor", return_value=actor) as resolve:
+             patch.object(dependencies, "resolve_actor", return_value=actor) as resolve, \
+             patch.object(dependencies, "require_active_app_session") as active_session:
             provider.return_value.auth.get_user.return_value.user.id = identity
             self.assertIs(dependencies.get_authenticated_actor("verified-token"), actor)
             provider.return_value.auth.get_user.assert_called_once_with("verified-token")
             resolve.assert_called_once_with(db, identity)
+            active_session.assert_called_once_with(db, "verified-token", actor)
             db.close.assert_called_once()
 
     def test_provider_failure_denies_identity_without_database_actor_lookup(self):

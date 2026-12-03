@@ -16,13 +16,13 @@ def create_category(
 ):
     return category_service.create_category(
         category,
-        current_user.business_id
+        current_user
     )
 
 @router.get("/categories")
 def get_categories(current_user=Depends(get_current_user)):
     return category_service.get_categories_for_business(
-        current_user.business_id
+        current_user
     )
 
 
@@ -35,7 +35,7 @@ def update_category(
     return category_service.update_category(
         category_id,
         category,
-        current_user.business_id
+        current_user
     )
 
 
@@ -46,5 +46,5 @@ def archive_category(
 ):
     return category_service.archive_category(
         category_id,
-        current_user.business_id
+        current_user
     )

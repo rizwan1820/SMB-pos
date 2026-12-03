@@ -5,7 +5,7 @@ from importlib import import_module
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.customer import Customer
 from app.models.inventory_movement import InventoryMovement
 from app.models.order import Order
@@ -138,7 +138,7 @@ def low_stock_query(db, business_id):
 
 
 def get_dashboard(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -213,7 +213,7 @@ def get_dashboard(range_name, start_date, end_date, current_user):
 
 
 def get_sales_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -311,7 +311,7 @@ def get_sales_report(range_name, start_date, end_date, current_user):
 
 
 def get_products_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -405,7 +405,7 @@ def get_products_report(range_name, start_date, end_date, current_user):
 
 
 def get_customers_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -475,7 +475,7 @@ def get_customers_report(range_name, start_date, end_date, current_user):
 
 
 def get_returns_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -546,7 +546,7 @@ def get_returns_report(range_name, start_date, end_date, current_user):
 
 
 def get_inventory_report(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         stock_totals = (

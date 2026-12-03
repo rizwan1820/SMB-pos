@@ -126,6 +126,8 @@ def main():
                 timings.operation = "actor"
                 with timings.span("total"):
                     with SessionLocal() as db:
+                        from app.database.tenant_context import bind_verified_actor
+                        bind_verified_actor(db, ACCOUNTS[0][0])
                         actor = resolve_actor(db, ACCOUNTS[0][0])
                         if (actor.id, actor.business_id, actor.role_id) != (ACCOUNTS[0][0], ACCOUNTS[0][2], ACCOUNTS[0][3]):
                             raise RuntimeError("Unexpected synthetic actor")

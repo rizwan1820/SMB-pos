@@ -9,11 +9,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.database.m0_test_guard import PROJECT_URL, load_test_settings, verify_connection
 from tests.m1.link_test_profiles import ACCOUNTS
-from tests.m1.m1_guarded_security_migrate import NEW_HEAD
+from migrations.versions.b72c3d4e5f60_tenant_consistent_keys import revision as NEW_HEAD
 
 
 CUSTOMERS = (
@@ -70,12 +70,14 @@ def main() -> None:
         auth_module.new_auth_client = lambda: SimpleNamespace(auth=SimpleNamespace())
         sys.modules["app.auth.supabase_auth"] = auth_module
         from app.auth.actor import resolve_actor
+        from app.database.tenant_context import bind_verified_actor
+        from app.database.tenant_context import tenant_session
         from app.auth.dependencies import get_current_user
         from app.routes import customers
         from app.services import customer_service
 
-        original_session = customer_service.SessionLocal
-        customer_service.SessionLocal = lambda: Session(runtime)
+        original_tenant_session = customer_service.tenant_session
+        customer_service.tenant_session = lambda actor: tenant_session(actor, sessionmaker(bind=runtime))
         app = FastAPI()
         app.include_router(customers.router)
         try:
@@ -83,6 +85,7 @@ def main() -> None:
                 for index, (profile_id, _, business_id, _) in enumerate(ACCOUNTS):
                     with Session(runtime) as db:
                         db.execute(text("SET TRANSACTION READ ONLY"))
+                        bind_verified_actor(db, profile_id)
                         actor = resolve_actor(db, profile_id)
                         if actor.business_id != business_id:
                             raise RuntimeError("Actor business mismatch")
@@ -102,7 +105,7 @@ def main() -> None:
                     if response.status_code != 200 or response.json() != []:
                         raise RuntimeError("Cross-tenant search exposed data")
         finally:
-            customer_service.SessionLocal = original_session
+            customer_service.tenant_session = original_tenant_session
         print("PASS: both tenant actors own direct/profile reads 200; cross-tenant IDs/profile reads 404; cross-tenant search empty")
     finally:
         runtime.dispose()

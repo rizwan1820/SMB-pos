@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.customer import Customer
 from app.models.invoice import Invoice
 from app.models.order import Order
@@ -16,7 +16,7 @@ Return = import_module("app.models.return").Return
 
 
 def create_customer(customer, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         new_customer = Customer(
@@ -47,8 +47,9 @@ def create_customer(customer, current_user):
         db.close()
 
 
-def get_customers_for_business(business_id, search=None):
-    db = SessionLocal()
+def get_customers_for_business(current_user, search=None):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         query = db.query(Customer).filter(Customer.business_id == business_id)
@@ -69,8 +70,9 @@ def get_customers_for_business(business_id, search=None):
         db.close()
 
 
-def get_customer(customer_id, business_id):
-    db = SessionLocal()
+def get_customer(customer_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -95,7 +97,7 @@ def get_customer(customer_id, business_id):
 
 
 def get_customer_profile(customer_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -247,8 +249,9 @@ def get_customer_profile(customer_id, current_user):
         db.close()
 
 
-def update_customer(customer_id, customer_update, business_id):
-    db = SessionLocal()
+def update_customer(customer_id, customer_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -288,8 +291,9 @@ def update_customer(customer_id, customer_update, business_id):
         db.close()
 
 
-def archive_customer(customer_id, business_id):
-    db = SessionLocal()
+def archive_customer(customer_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (

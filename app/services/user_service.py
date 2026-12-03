@@ -1,8 +1,10 @@
 from contextlib import closing
+from uuid import UUID
 
 from app.auth.supabase_auth import new_auth_client, supabase
 from app.auth.actor import resolve_actor
 from app.database.connection import SessionLocal
+from app.database.tenant_context import bind_verified_actor, tenant_session
 from app.models.business import Business
 from app.models.profile import Profile
 from app.models.role import Role
@@ -28,6 +30,7 @@ def current_user_response(profile):
 
 
 def create_user(user, current_user):
+    raise HTTPException(status_code=403, detail="User creation pending approved membership policy")
     db = SessionLocal()
 
     try:
@@ -106,7 +109,7 @@ def create_user(user, current_user):
 
 
 def get_users(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         users = (
@@ -142,6 +145,7 @@ def login_user(user):
 
         db = SessionLocal()
         try:
+            bind_verified_actor(db, UUID(str(response.user.id)))
             resolve_actor(db, response.user.id)
         finally:
             db.close()

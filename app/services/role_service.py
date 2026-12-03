@@ -2,10 +2,12 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.role import Role
 
 
 def create_role(role, business_id):
+    raise HTTPException(status_code=403, detail="Role creation pending approved role-management policy")
     db = SessionLocal()
 
     try:
@@ -32,8 +34,9 @@ def create_role(role, business_id):
         db.close()
 
 
-def get_roles_for_business(business_id):
-    db = SessionLocal()
+def get_roles_for_business(current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         return (

@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import select
 
 from app.auth.dependencies import get_current_user
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.permission import Permission
 from app.models.role_permission import RolePermission
 from app.models.role import Role
@@ -11,7 +11,7 @@ from app.models.role import Role
 def require_permission(permission_name: str):
 
     def permission_checker(current_user=Depends(get_current_user)):
-        db = SessionLocal()
+        db = tenant_session(current_user)
 
         try:
             statement = (

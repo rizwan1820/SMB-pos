@@ -15,6 +15,10 @@ from app.models.role import Role
 class ActorTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite+pysqlite:///:memory:")
+        # SQLite covers membership logic; PostgreSQL context/RLS is covered by
+        # the guarded non-owner probes.
+        event.listen(self.engine, "connect", lambda connection, _: connection.create_function(
+            "set_config", 3, lambda key, value, local: value))
         for model in (Business, Role, Profile):
             model.__table__.create(self.engine)
         self.business_id, self.role_id, self.user_id = uuid4(), uuid4(), uuid4()
@@ -78,14 +82,17 @@ class ActorTests(unittest.TestCase):
         self.business.status = "inactive"
         self.assertTrue(self.resolve().is_platform_admin)
 
-    def test_membership_resolves_in_one_select(self):
+    def test_membership_bootstrap_reads_profile_before_business_and_role(self):
         selects = []
         def count(conn, cursor, statement, parameters, context, many):
             if statement.lstrip().upper().startswith("SELECT"):
                 selects.append(statement)
         event.listen(self.engine, "before_cursor_execute", count)
         self.resolve()
-        self.assertEqual(len(selects), 1)
+        self.assertEqual(len(selects), 3)
+        self.assertIn("FROM profiles", selects[0])
+        self.assertIn("set_config('app.business_id'", selects[1])
+        self.assertIn("FROM businesses JOIN roles", selects[2])
 
 
 if __name__ == "__main__":

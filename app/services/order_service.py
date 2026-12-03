@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.business import Business
 from app.models.customer import Customer
 from app.models.inventory_movement import InventoryMovement
@@ -106,7 +106,7 @@ def order_response(order, order_items=None, payment=None, invoice=None):
 
 
 def get_orders(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         orders = (
@@ -147,7 +147,7 @@ def get_orders(current_user):
 
 
 def get_order(order_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         order = (
@@ -196,7 +196,7 @@ def get_order(order_id, current_user):
 
 
 def checkout(checkout_data: CheckoutRequest, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         # ---------------------------------------------------------
@@ -423,6 +423,7 @@ def checkout(checkout_data: CheckoutRequest, current_user):
 
         for item in calculated_items:
             order_item = OrderItem(
+                business_id=current_user.business_id,
                 order_id=order.id,
                 product_id=item["product"].id,
                 quantity=item["quantity"],

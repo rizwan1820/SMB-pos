@@ -40,7 +40,7 @@ class ReportTenantAggregateTests(unittest.TestCase):
                 db.commit()
             statements = []
             event.listen(engine, "before_cursor_execute", lambda conn, cursor, statement, parameters, context, many: statements.append(statement))
-            with patch.object(report_service, "SessionLocal", lambda: Session(engine)):
+            with patch.object(report_service, "tenant_session", lambda actor: Session(engine)):
                 a = report_service.get_dashboard(ReportRange.today, None, None, SimpleNamespace(business_id=business_a))
                 b = report_service.get_dashboard(ReportRange.today, None, None, SimpleNamespace(business_id=business_b))
             self.assertEqual((a["total_sales"], a["total_refunds"], a["net_sales"], a["order_count"]),
@@ -79,7 +79,7 @@ class ReportTenantAggregateTests(unittest.TestCase):
                 for business, status, when, amount in ((a, "completed", now, "1.25"), (a, "pending", now, "100"), (a, "completed", now - timedelta(days=3), "100"), (b, "completed", now, "100")):
                     db.add(Refund(return_id=uuid4(), order_id=uuid4(), business_id=business, status=status, method="cash", amount=Decimal(amount), created_at=when))
                 db.commit()
-            with patch.object(report_service, "SessionLocal", lambda: Session(engine)):
+            with patch.object(report_service, "tenant_session", lambda actor: Session(engine)):
                 result = report_service.get_dashboard(ReportRange.today, None, None, SimpleNamespace(business_id=a))
                 zero = report_service.get_dashboard(ReportRange.today, None, None, SimpleNamespace(business_id=empty))
             self.assertEqual(result, {"total_sales": Decimal("30.75"), "order_count": 2, "total_refunds": Decimal("1.25"), "net_sales": Decimal("29.50"), "products_sold": Decimal("3.375"), "average_order_value": Decimal("15.375"), "low_stock_count": 1})

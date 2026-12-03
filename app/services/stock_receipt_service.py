@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
 from app.models.profile import Profile
@@ -35,7 +35,7 @@ def receipt_notes(receipt, supplier):
 
 
 def create_stock_receipt(receipt_create, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         business_id = current_user.business_id
@@ -122,6 +122,7 @@ def create_stock_receipt(receipt_create, current_user):
 
         for line in line_data:
             receipt_item = StockReceiptItem(
+                business_id=current_user.business_id,
                 stock_receipt_id=receipt.id,
                 product_id=line["product_id"],
                 quantity=line["quantity"],
@@ -169,7 +170,7 @@ def create_stock_receipt(receipt_create, current_user):
 
 
 def get_stock_receipts(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         receipts = (
@@ -208,7 +209,7 @@ def get_stock_receipts(current_user):
 
 
 def get_stock_receipt(receipt_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         result = (

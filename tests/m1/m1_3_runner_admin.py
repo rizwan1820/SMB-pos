@@ -190,16 +190,19 @@ def service_checks(database: str) -> None:
                 require_active_app_session(db, first_token, employee)
             for action in (
                 lambda: role_service.update_role(managed_id, RoleUpdate(name="Escalated",
-                    permission_names=list(PERMISSIONS)), employee),
+                    permission_names=list(PERMISSIONS), expected_name="Synthetic admin",
+                    expected_permission_names=list(PERMISSIONS)), employee),
                 lambda: user_service.assign_role(employee_id, owner_role, employee),
                 lambda: user_service.deactivate_user(profile, employee),
                 lambda: role_service.create_role(RoleCreate(name="Forbidden grant",
                     permission_names=["users.deactivate"]), limited),
                 lambda: role_service.update_role(managed_id, RoleUpdate(name="Forbidden edit",
-                    permission_names=["roles.read"]), limited),
+                    permission_names=["roles.read"], expected_name="Synthetic admin",
+                    expected_permission_names=list(PERMISSIONS)), limited),
                 lambda: user_service.assign_role(target_id, managed_id, limited),
                 lambda: role_service.update_role(owner_role, RoleUpdate(name="Changed",
-                    permission_names=list(PERMISSIONS)), owner),
+                    permission_names=list(PERMISSIONS), expected_name="Owner",
+                    expected_permission_names=list(PERMISSIONS)), owner),
                 lambda: user_service.deactivate_user(profile, owner),
             ):
                 try:
@@ -214,8 +217,18 @@ def service_checks(database: str) -> None:
                     raise RunnerGuardError("Protected M1.3 service mutation succeeded")
             started = perf_counter()
             role_service.update_role(managed_id, RoleUpdate(name="Synthetic admin",
-                permission_names=["users.read", "roles.read"]), owner)
+                permission_names=["users.read", "roles.read"], expected_name="Synthetic admin",
+                expected_permission_names=list(PERMISSIONS)), owner)
             update_ms = (perf_counter() - started) * 1000
+            try:
+                role_service.update_role(managed_id, RoleUpdate(name="Stale overwrite",
+                    permission_names=["users.read"], expected_name="Synthetic admin",
+                    expected_permission_names=list(PERMISSIONS)), owner)
+            except HTTPException as exc:
+                if exc.status_code != 409:
+                    raise RunnerGuardError("Stale role edit had wrong denial status") from None
+            else:
+                raise RunnerGuardError("Stale role edit was accepted")
             with open_session(employee) as db:
                 try:
                     require_active_app_session(db, first_token, employee)

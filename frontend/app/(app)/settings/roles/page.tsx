@@ -65,7 +65,8 @@ export default function RolesPage() {
     if (!canEdit || saving) return
     setSaving(true); setError(null); setNotice(null)
     try {
-      const payload = JSON.stringify({ name: name.trim(), permission_names: grants })
+      const payload = JSON.stringify({ name: name.trim(), permission_names: grants,
+        ...(current ? { expected_name: current.name, expected_permission_names: current.permission_names } : {}) })
       const role = await request<Role>(selected === "new" ? "/roles" : `/roles/${selected}`,
         { method: selected === "new" ? "POST" : "PUT", body: payload })
       await reload(); selectRole(role)

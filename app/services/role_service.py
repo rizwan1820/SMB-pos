@@ -74,6 +74,11 @@ def update_role(role_id, payload, actor):
         if role.is_owner or (not actor_role.is_owner and role.id == profile.role_id):
             raise HTTPException(status_code=403, detail="Protected role")
         existing = role_grants(db, actor.business_id, role.id)
+        existing_admin = existing & ADMIN_PERMISSIONS
+        if (role.name != payload.expected_name or
+                existing_admin != set(payload.expected_permission_names) or
+                len(payload.expected_permission_names) != len(existing_admin)):
+            raise HTTPException(status_code=409, detail="Role changed; reload before saving")
         if not actor_role.is_owner and not existing <= actor_grants:
             raise HTTPException(status_code=403, detail="Protected role")
         requested = _validated_grants(payload.permission_names, actor_grants)
@@ -83,12 +88,12 @@ def update_role(role_id, payload, actor):
         old_name = role.name
         role.name = name
         _set_grants(db, actor.business_id, role.id, requested)
-        if existing & ADMIN_PERMISSIONS != requested:
+        if existing_admin != requested:
             db.execute(update(Profile).where(Profile.business_id == actor.business_id,
                                              Profile.role_id == role.id)
                        .values(session_epoch=Profile.session_epoch + 1))
         audit_admin(db, actor, "role.updated", role.id,
-                    {"old_name": old_name, "old_permissions": sorted(existing & ADMIN_PERMISSIONS),
+                    {"old_name": old_name, "old_permissions": sorted(existing_admin),
                      "name": name, "permissions": sorted(requested)})
         db.commit()
         return {"id": role.id, "name": name, "is_owner": False,

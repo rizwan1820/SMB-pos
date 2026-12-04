@@ -19,7 +19,7 @@ def get_products(
     current_user=Depends(get_current_user)
 ):
     return product_service.get_products_for_business(
-        current_user.business_id,
+        current_user,
         search=search,
         category_id=category_id,
         status=status
@@ -33,7 +33,7 @@ def create_product(
 ):
     return product_service.create_product(
         product,
-        current_user.business_id
+        current_user
     )
 
 
@@ -46,7 +46,7 @@ def update_product(
     return product_service.update_product(
         product_id,
         product,
-        current_user.business_id
+        current_user
     )
 
 
@@ -57,7 +57,7 @@ def archive_product(
 ):
     return product_service.archive_product(
         product_id,
-        current_user.business_id
+        current_user
     )
 
 
@@ -70,7 +70,7 @@ def assign_supplier_to_product(
     return product_service.assign_supplier_to_product(
         product_id,
         supplier_id,
-        current_user.business_id
+        current_user
     )
 
 
@@ -81,5 +81,5 @@ def get_product_suppliers(
 ):
     return product_service.get_suppliers_for_product(
         product_id,
-        current_user.business_id
+        current_user
     )

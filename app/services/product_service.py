@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.category import Category
 from app.models.product import Product
 from app.models.product_supplier import ProductSupplier
@@ -10,12 +10,13 @@ from app.models.supplier import Supplier
 
 
 def get_products_for_business(
-    business_id,
+    current_user,
     search=None,
     category_id=None,
     status=None
 ):
-    db = SessionLocal()
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         query = db.query(Product).filter(Product.business_id == business_id)
@@ -41,8 +42,9 @@ def get_products_for_business(
         db.close()
 
 
-def create_product(product, business_id):
-    db = SessionLocal()
+def create_product(product, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         category = (
@@ -90,8 +92,9 @@ def create_product(product, business_id):
         db.close()
 
 
-def update_product(product_id, product_update, business_id):
-    db = SessionLocal()
+def update_product(product_id, product_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -147,8 +150,9 @@ def update_product(product_id, product_update, business_id):
         db.close()
 
 
-def archive_product(product_id, business_id):
-    db = SessionLocal()
+def archive_product(product_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -185,8 +189,9 @@ def archive_product(product_id, business_id):
         db.close()
 
 
-def assign_supplier_to_product(product_id, supplier_id, business_id):
-    db = SessionLocal()
+def assign_supplier_to_product(product_id, supplier_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -234,6 +239,7 @@ def assign_supplier_to_product(product_id, supplier_id, business_id):
             )
 
         product_supplier = ProductSupplier(
+            business_id=business_id,
             product_id=product_id,
             supplier_id=supplier_id
         )
@@ -256,8 +262,9 @@ def assign_supplier_to_product(product_id, supplier_id, business_id):
         db.close()
 
 
-def get_suppliers_for_product(product_id, business_id):
-    db = SessionLocal()
+def get_suppliers_for_product(product_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         product = (

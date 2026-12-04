@@ -17,7 +17,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.business import Business
 from app.models.customer import Customer
 from app.models.invoice import Invoice
@@ -51,7 +51,7 @@ def get_invoices(
             detail="start_date must be before or equal to end_date",
         )
 
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         query = (
@@ -131,7 +131,7 @@ def get_invoices(
 
 
 def get_invoice(invoice_id: UUID, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         invoice = (

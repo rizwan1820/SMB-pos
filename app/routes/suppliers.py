@@ -13,7 +13,7 @@ router = APIRouter()
 @router.get("/suppliers")
 def get_suppliers(current_user=Depends(get_current_user)):
     return supplier_service.get_suppliers_for_business(
-        current_user.business_id
+        current_user
     )
 
 
@@ -24,7 +24,7 @@ def create_supplier(
 ):
     return supplier_service.create_supplier(
         supplier,
-        current_user.business_id
+        current_user
     )
 
 
@@ -37,7 +37,7 @@ def update_supplier(
     return supplier_service.update_supplier(
         supplier_id,
         supplier,
-        current_user.business_id
+        current_user
     )
 
 
@@ -48,5 +48,5 @@ def archive_supplier(
 ):
     return supplier_service.archive_supplier(
         supplier_id,
-        current_user.business_id
+        current_user
     )

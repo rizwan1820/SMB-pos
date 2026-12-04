@@ -32,7 +32,15 @@ def main() -> None:
     os.environ["DATABASE_URL"] = raw_url
     os.environ["SUPABASE_URL"] = PROJECT_URL
     os.environ["SUPABASE_KEY"] = key
+    admin_key = getpass.getpass("SMB-POS-TEST server-only admin key for invitations (hidden; Enter to keep disabled): ").strip()
+    if admin_key:
+        os.environ["SUPABASE_ADMIN_KEY"] = admin_key
+        os.environ["INVITE_REDIRECT_URL"] = "http://localhost:3000/accept-invite"
+    else:
+        os.environ.pop("SUPABASE_ADMIN_KEY", None)
+        os.environ.pop("INVITE_REDIRECT_URL", None)
     os.environ["ENVIRONMENT"] = "development"
+    os.environ["FRONTEND_URL"] = "http://localhost:3000"
     print(f"Starting localhost test API: {identity['role']} on {identity['database']} (PostgreSQL {identity['version']})")
     uvicorn.run("app.main:app", host="127.0.0.1", port=args.port, reload=False)
 

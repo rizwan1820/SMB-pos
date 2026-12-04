@@ -1,4 +1,5 @@
 from contextlib import closing
+from uuid import UUID
 
 from fastapi import Cookie, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -7,7 +8,8 @@ from app.auth.supabase_auth import new_auth_client
 from app.database.connection import SessionLocal
 from app.auth.actor import resolve_actor
 from app.auth.platform_audit import record_platform_access
-from app.auth.session_revocation import is_revoked
+from app.auth.session_revocation import is_revoked, verified_session_id
+from app.database.tenant_context import bind_verified_actor
 
 
 security = HTTPBearer(auto_error=False)
@@ -55,7 +57,9 @@ def get_authenticated_actor(token: str = Depends(get_session_token)):
     db = SessionLocal()
 
     try:
-        return resolve_actor(db, user_id)
+        bind_verified_actor(db, UUID(str(user_id)))
+        actor = resolve_actor(db, user_id, session_id=verified_session_id(token))
+        return actor
 
     finally:
         db.close()

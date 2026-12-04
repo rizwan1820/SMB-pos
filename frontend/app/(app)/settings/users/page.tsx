@@ -1,299 +1,144 @@
 "use client"
-import { sessionFetch } from "@/components/session-cache"
 
-import { FormEvent, useEffect, useState } from "react"
-import { Loader2, UserPlus } from "lucide-react"
-
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { useEffect, useMemo, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { sessionFetch, retireCache } from "@/components/session-cache"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
-type User = {
-  id: string
-  name: string
-  email: string | null
-  role: string | null
-  role_id: string
-  status: string
-  created_at: string
-}
+type User = { id: string; name: string; email: string | null; designation: string | null; role_id: string; role: string | null; status: string; created_at: string }
+type Role = { id: string; name: string; is_owner: boolean; permission_names: string[] }
+type Me = { id: string; role_id: string }
+type Access = { permissions: string[] }
+type Invitation = { id: string; name: string; email: string; status: string; reserved_until: string }
+type Seats = { cap: number | null; active: number; pending: number; available: number; invitations: Invitation[] }
 
-type Role = {
-  id: string
-  name: string
-}
+const base = process.env.NEXT_PUBLIC_API_URL
 
-function apiUrl(endpoint: string) {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL
-
-  if (!baseUrl) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.")
-  }
-
-  return `${baseUrl}${endpoint}`
-}
-
-async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
-  const response = await sessionFetch(apiUrl(endpoint), {
-    ...init,
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...init?.headers,
-    },
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!base) throw new Error("API URL is not configured")
+  const response = await sessionFetch(`${base}${path}`, {
+    ...init, credentials: "include", headers: { "Content-Type": "application/json", ...init?.headers },
   })
-
-  if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || `Request failed for ${endpoint}.`)
-  }
-
+  if (!response.ok) throw new Error(response.status === 403 ? "Permission denied" : await response.text())
   return response.json()
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-  }).format(new Date(value))
-}
-
-export default function SettingsUsersPage() {
+export default function UsersPage() {
+  const router = useRouter()
+  const cache = useQueryClient()
   const [users, setUsers] = useState<User[]>([])
   const [roles, setRoles] = useState<Role[]>([])
-  const [name, setName] = useState("")
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [roleId, setRoleId] = useState("")
+  const [me, setMe] = useState<string>("")
+  const [myRoleId, setMyRoleId] = useState<string>("")
+  const [access, setAccess] = useState<string[]>([])
+  const [seats, setSeats] = useState<Seats | null>(null)
+  const [search, setSearch] = useState("")
+  const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [confirmUser, setConfirmUser] = useState<User | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const canAssign = access.includes("users.assign_role")
+  const canDeactivate = access.includes("users.deactivate")
+  const canInvite = access.includes("users.invite")
+  const canReadRoles = access.includes("roles.read")
+  const actorIsOwner = roles.some((role) => role.id === myRoleId && role.is_owner)
 
-  async function loadUsers() {
-    const data = await fetchJson<User[]>("/users")
-
+  async function load(offset = page * 25) {
+    const data = await request<User[]>(`/users?limit=25&offset=${offset}`)
     setUsers(data)
   }
 
   useEffect(() => {
     let active = true
-
-    async function loadInitial() {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const [userData, roleData] = await Promise.all([
-          fetchJson<User[]>("/users"),
-          fetchJson<Role[]>("/my-roles"),
+    Promise.all([request<Me>("/me"), request<Access>("/me/permissions")])
+      .then(async ([identity, grants]) => {
+        if (!active) return
+        setMe(identity.id)
+        setMyRoleId(identity.role_id)
+        setAccess(grants.permissions)
+        const [people, roleList, capacity] = await Promise.all([
+          request<User[]>("/users?limit=25&offset=0"),
+          grants.permissions.includes("roles.read") ? request<Role[]>("/roles") : Promise.resolve([]),
+          request<Seats>("/users/seats"),
         ])
-
-        if (!active) {
-          return
-        }
-
-        setUsers(userData)
-        setRoles(roleData)
-        setRoleId(roleData[0]?.id ?? "")
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Unable to load users.")
-        }
-      } finally {
-        if (active) {
-          setLoading(false)
-        }
-      }
-    }
-
-    loadInitial()
-
-    return () => {
-      active = false
-    }
+        if (active) { setUsers(people); setRoles(roleList); setSeats(capacity) }
+      })
+      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load users") })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
   }, [])
 
-  async function createUser(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  const visible = useMemo(() => users.filter((user) =>
+    `${user.name} ${user.email ?? ""} ${user.designation ?? ""} ${user.role ?? ""} ${user.status}`.toLowerCase().includes(search.toLowerCase())
+  ), [users, search])
 
-    if (saving) {
-      return
-    }
-
-    setSaving(true)
-    setError(null)
-    setSuccess(null)
-
+  async function changeRole(user: User, roleId: string) {
+    if (roleId === user.role_id) return
+    setBusy(user.id); setError(null); setNotice(null)
     try {
-      await fetchJson<User>("/users", {
-        method: "POST",
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim(),
-          password,
-          role_id: roleId,
-        }),
-      })
-
-      setName("")
-      setEmail("")
-      setPassword("")
-      setSuccess("User created.")
-      await loadUsers()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create user.")
-    } finally {
-      setSaving(false)
-    }
+      await request(`/users/${user.id}/role`, { method: "PATCH", body: JSON.stringify({ role_id: roleId }) })
+      if (user.id === me) { await retireCache(cache); router.replace("/login"); return }
+      await load()
+      setNotice("Role updated. The employee must sign in again.")
+    } catch (err) { setError(err instanceof Error ? err.message : "Role update failed") }
+    finally { setBusy(null) }
   }
 
-  return (
-    <main className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-normal">Users</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Manage users for your business workspace.
-        </p>
-      </div>
+  async function deactivate() {
+    const user = confirmUser
+    setConfirmUser(null)
+    if (!user) return
+    setBusy(user.id); setError(null); setNotice(null)
+    try {
+      await request(`/users/${user.id}/deactivate`, { method: "POST" })
+      if (user.id === me) { await retireCache(cache); router.replace("/login"); return }
+      await load()
+      setNotice("Employee deactivated. Existing application sessions are denied.")
+    } catch (err) { setError(err instanceof Error ? err.message : "Deactivation failed") }
+    finally { setBusy(null) }
+  }
 
-      {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
-      ) : null}
+  async function changePage(next: number) {
+    setLoading(true); setError(null)
+    try { await load(next * 25); setPage(next); setSearch("") }
+    catch (err) { setError(err instanceof Error ? err.message : "Unable to load users") }
+    finally { setLoading(false) }
+  }
 
-      {success ? (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700">
-          {success}
-        </div>
-      ) : null}
-
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-        <Card className="rounded-lg">
-          <CardHeader className="border-b">
-            <CardTitle>Business Users</CardTitle>
-            <CardDescription>Users scoped to this business.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[680px] text-left text-sm">
-                <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Name</th>
-                    <th className="px-4 py-3 font-medium">Role</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium">Created</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {loading ? (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center">
-                        Loading users...
-                      </td>
-                    </tr>
-                  ) : users.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center">
-                        No users found.
-                      </td>
-                    </tr>
-                  ) : (
-                    users.map((user) => (
-                      <tr key={user.id}>
-                        <td className="px-4 py-3 font-medium">{user.name}</td>
-                        <td className="px-4 py-3">{user.role ?? "-"}</td>
-                        <td className="px-4 py-3 capitalize">{user.status}</td>
-                        <td className="px-4 py-3">
-                          {formatDate(user.created_at)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="h-fit rounded-lg">
-          <CardHeader className="border-b">
-            <CardTitle>Create User</CardTitle>
-            <CardDescription>
-              Adds a user to the current business.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-4" onSubmit={createUser}>
-              <div className="space-y-2">
-                <Label htmlFor="user-name">Name</Label>
-                <Input
-                  id="user-name"
-                  required
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="user-email">Email</Label>
-                <Input
-                  id="user-email"
-                  required
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="user-password">Password</Label>
-                <Input
-                  id="user-password"
-                  required
-                  minLength={6}
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="user-role">Role</Label>
-                <select
-                  id="user-role"
-                  required
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                  value={roleId}
-                  onChange={(event) => setRoleId(event.target.value)}
-                >
-                  {roles.map((role) => (
-                    <option key={role.id} value={role.id}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <Button
-                type="submit"
-                disabled={saving || roles.length === 0}
-                className="w-full"
-              >
-                {saving ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : (
-                  <UserPlus aria-hidden="true" />
-                )}
-                Create User
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </main>
-  )
+  return <main className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h1 className="text-2xl font-semibold">Company Users</h1><p className="text-sm text-muted-foreground">Employees in this workspace</p></div>
+      <div className="flex gap-2"><Button disabled={!canInvite || !seats?.available} title={seats?.cap == null ? "Seat capacity is not configured" : undefined} render={<Link href="/settings/users/invite" />}>Add User</Button><Button variant="outline" render={<Link href="/settings/roles" />}>Roles</Button></div>
+    </div>
+    <p className="text-sm text-muted-foreground">Seats: {seats?.cap == null ? "capacity not configured" : `${seats.active} active + ${seats.pending} pending of ${seats.cap}`}. Invitations reserve a seat for 24 hours.</p>
+    {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+    {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
+    <Card><CardHeader><CardTitle>Users</CardTitle></CardHeader><CardContent className="space-y-4">
+      <Input aria-label="Search users on this page" placeholder="Search users" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-primary text-primary-foreground"><tr>
+        <th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Designation</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th><th className="px-4 py-3">Action</th>
+      </tr></thead><tbody className="divide-y">
+        {loading ? <tr><td colSpan={7} className="p-5">Loading users…</td></tr> : visible.length === 0 ? <tr><td colSpan={7} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>
+          <td className="px-4 py-3 font-medium">{user.name}</td>
+          <td className="px-4 py-3">{user.email ?? "—"}</td>
+          <td className="px-4 py-3">{user.designation ?? "—"}</td>
+          <td className="px-4 py-3">{canAssign && canReadRoles && user.status === "active" ? <select aria-label={`Role for ${user.name}`} className="rounded-md border bg-background px-2 py-1" value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</select> : user.role ?? "—"}</td>
+          <td className="px-4 py-3 capitalize">{user.status}</td><td className="px-4 py-3">{new Date(user.created_at).toLocaleDateString()}</td>
+          <td className="px-4 py-3"><Button size="sm" variant="outline" disabled={!canDeactivate || user.status !== "active" || busy === user.id} onClick={() => setConfirmUser(user)}>Deactivate</Button></td>
+        </tr>)}</tbody></table></div>
+      {seats?.invitations && seats.invitations.length > 0 && <div className="space-y-2"><h2 className="font-semibold">Pending invitations</h2><div className="divide-y rounded-lg border">{seats.invitations.map((invite) => <div key={invite.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{invite.name} · {invite.email}</span><span className="capitalize">{invite.status.replaceAll("_", " ")}</span><span>Reserved until {new Date(invite.reserved_until).toLocaleString()}</span>{canInvite && ["dispatching", "needs_reconciliation"].includes(invite.status) && <Button size="sm" variant="outline" onClick={async () => { try { await request(`/users/invitations/${invite.id}/reconcile`, { method: "POST" }); setSeats(await request<Seats>("/users/seats")) } catch (err) { setError(err instanceof Error ? err.message : "Reconciliation failed") } }}>Reconcile</Button>}</div>)}</div></div>}
+      <div className="flex items-center justify-between text-sm"><span>Page {page + 1}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || page === 0} onClick={() => void changePage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={loading || users.length < 25} onClick={() => void changePage(page + 1)}>Next</Button></div></div>
+    </CardContent></Card>
+    <AlertDialog open={confirmUser !== null} onOpenChange={(open) => { if (!open) setConfirmUser(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Deactivate employee?</AlertDialogTitle><AlertDialogDescription>Access for {confirmUser?.name} will stop. Historical activity remains attributed to this employee.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void deactivate()}>Deactivate</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+  </main>
 }

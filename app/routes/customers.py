@@ -27,7 +27,7 @@ def get_customers(
     current_user=Depends(get_current_user)
 ):
     return customer_service.get_customers_for_business(
-        current_user.business_id,
+        current_user,
         search=search
     )
 
@@ -39,7 +39,7 @@ def get_customer(
 ):
     return customer_service.get_customer(
         customer_id,
-        current_user.business_id
+        current_user
     )
 
 
@@ -63,7 +63,7 @@ def update_customer(
     return customer_service.update_customer(
         customer_id,
         customer,
-        current_user.business_id
+        current_user
     )
 
 
@@ -74,5 +74,5 @@ def archive_customer(
 ):
     return customer_service.archive_customer(
         customer_id,
-        current_user.business_id
+        current_user
     )

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import or_, select
 
 from app.models.business import Business
+from app.models.app_session import AppSession
 from app.models.profile import Profile
 from app.models.role import Role
 
@@ -21,19 +22,31 @@ class Actor:
     created_at: datetime
 
 
-def resolve_actor(db, user_id: str) -> Actor:
+def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
+    # The actor-only bootstrap transaction can read only its own profile.
+    # Bind the derived tenant before consulting business or role rows.
+    from app.database.tenant_context import bind_derived_business
+
     profile = db.execute(
-        select(Profile)
-        .join(Business, Business.id == Profile.business_id)
-        .join(Role, (Role.id == Profile.role_id) & (Role.business_id == Profile.business_id))
-        .where(
-            Profile.id == user_id,
-            Profile.status == "active",
-            or_(Business.status == "active", Profile.is_platform_admin.is_(True)),
-        )
+        select(Profile).where(Profile.id == user_id, Profile.status == "active")
     ).scalar_one_or_none()
     if profile is None:
         raise HTTPException(status_code=403, detail="Account unavailable")
+    bind_derived_business(db, profile.business_id)
+    session_active = (select(AppSession.session_id)
+                      .where(AppSession.session_id == session_id,
+                             AppSession.profile_id == profile.id,
+                             AppSession.business_id == profile.business_id,
+                             AppSession.epoch == profile.session_epoch).exists()) if session_id else None
+    statement = select(Business.id, session_active) if session_id else select(Business.id)
+    business_and_role = db.execute(statement
+        .join(Role, (Role.business_id == Business.id) & (Role.id == profile.role_id))
+        .where(Business.id == profile.business_id,
+               or_(Business.status == "active", profile.is_platform_admin))).first()
+    if business_and_role is None:
+        raise HTTPException(status_code=403, detail="Account unavailable")
+    if session_id and not business_and_role[1]:
+        raise HTTPException(status_code=401, detail="Session revoked")
 
     return Actor(
         id=profile.id,

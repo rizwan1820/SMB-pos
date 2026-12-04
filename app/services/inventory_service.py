@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
 
@@ -11,7 +11,7 @@ STOCK_DECREASE_TYPES = {"adjustment_out", "damaged", "lost"}
 
 
 def create_opening_stock(stock, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -64,7 +64,7 @@ def create_opening_stock(stock, current_user):
 
 
 def receive_stock(stock, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -117,7 +117,7 @@ def receive_stock(stock, current_user):
 
 
 def get_product_stock(product_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -154,7 +154,7 @@ def get_product_stock(product_id, current_user):
 
 
 def get_low_stock_products(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         stock_totals = (
@@ -207,7 +207,7 @@ def get_low_stock_products(current_user):
 
 
 def adjust_stock(adjustment, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -280,7 +280,7 @@ def adjust_stock(adjustment, current_user):
 
 
 def get_product_movements(product_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         product = (

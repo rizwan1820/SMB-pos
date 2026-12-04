@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from decimal import Decimal
 from unittest.mock import patch
 from uuid import uuid4
@@ -46,15 +47,15 @@ class TenantQueryTests(unittest.TestCase):
         self.engine.dispose()
 
     def test_list_and_search_do_not_return_other_business(self):
-        with patch.object(product_service, "SessionLocal", lambda: Session(self.engine)):
-            self.assertEqual(product_service.get_products_for_business(self.a), [])
-            self.assertEqual(product_service.get_products_for_business(self.a, search="B-only"), [])
-            self.assertEqual(len(product_service.get_products_for_business(self.b)), 1)
+        with patch.object(product_service, "tenant_session", lambda actor: Session(self.engine)):
+            self.assertEqual(product_service.get_products_for_business(SimpleNamespace(business_id=self.a)), [])
+            self.assertEqual(product_service.get_products_for_business(SimpleNamespace(business_id=self.a), search="B-only"), [])
+            self.assertEqual(len(product_service.get_products_for_business(SimpleNamespace(business_id=self.b))), 1)
 
     def test_direct_id_and_related_category_are_denied(self):
-        with patch.object(product_service, "SessionLocal", lambda: Session(self.engine)):
+        with patch.object(product_service, "tenant_session", lambda actor: Session(self.engine)):
             with self.assertRaises(HTTPException) as denied:
-                product_service.archive_product(self.product_b, self.a)
+                product_service.archive_product(self.product_b, SimpleNamespace(business_id=self.a))
             self.assertEqual(denied.exception.status_code, 404)
             with self.assertRaises(HTTPException) as denied:
                 product_service.create_product(
@@ -63,11 +64,11 @@ class TenantQueryTests(unittest.TestCase):
                         "barcode": "X", "cost_price": Decimal("1"),
                         "selling_price": Decimal("2"), "tax_rate": Decimal("0"),
                         "low_stock_threshold": 0,
-                    })(), self.a,
+                    })(), SimpleNamespace(business_id=self.a),
                 )
             self.assertEqual(denied.exception.status_code, 404)
-        with patch.object(category_service, "SessionLocal", lambda: Session(self.engine)):
-            self.assertEqual([row.id for row in category_service.get_categories_for_business(self.a)], [self.category_a])
+        with patch.object(category_service, "tenant_session", lambda actor: Session(self.engine)):
+            self.assertEqual([row.id for row in category_service.get_categories_for_business(SimpleNamespace(business_id=self.a))], [self.category_a])
 
 
 if __name__ == "__main__":

@@ -32,8 +32,11 @@ def main() -> None:
     os.environ["SUPABASE_KEY"] = key
 
     from app.auth.dependencies import get_authenticated_actor
-    from app.auth.session_revocation import revoke_request_session
+    from app.auth.actor import resolve_actor
+    from app.auth.session_revocation import register_app_session, revoke_request_session
     from app.auth.supabase_auth import new_auth_client
+    from app.database.connection import SessionLocal
+    from app.database.tenant_context import bind_verified_actor
 
     first = new_auth_client().auth.sign_in_with_password({"email": email, "password": password})
     second = new_auth_client().auth.sign_in_with_password({"email": email, "password": password})
@@ -41,6 +44,11 @@ def main() -> None:
         raise RuntimeError("Auth identity is not an approved synthetic test user")
     if first.session.refresh_token == second.session.refresh_token:
         raise RuntimeError("Independent sessions were not established")
+    for verified in (first, second):
+        with SessionLocal() as db:
+            bind_verified_actor(db, UUID(str(verified.user.id)))
+            actor = resolve_actor(db, verified.user.id)
+            register_app_session(db, verified.session.access_token, actor)
     first_actor = get_authenticated_actor(first.session.access_token)
     second_actor = get_authenticated_actor(second.session.access_token)
     if first_actor.id != second_actor.id or first_actor.is_platform_admin:
@@ -64,6 +72,8 @@ def main() -> None:
     sibling_refresh = new_auth_client().auth.refresh_session(second.session.refresh_token)
     if sibling_refresh.user.id != second.user.id:
         raise RuntimeError("Independent refresh session was disrupted")
+    if get_authenticated_actor(sibling_refresh.session.access_token).id != second_actor.id:
+        raise RuntimeError("Independent refreshed access was denied")
     print(f"PASS: {identity['role']} on guarded {identity['database']}; retained access denied, revoked refresh replay denied, sibling access and refresh retained")
 
 

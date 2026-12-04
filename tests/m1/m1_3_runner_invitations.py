@@ -143,6 +143,7 @@ def service_checks(database: str) -> None:
                 cur.execute("UPDATE businesses SET seat_cap=1 WHERE id=%s", (BUSINESSES[1][0],))
             migrator.commit()
         with patch.object(invitation_service, "tenant_session", lambda caller: tenant_session(caller, factory)), \
+             patch.object(invitation_service, "SessionLocal", factory), \
              patch.object(invitation_service, "new_admin_auth_client", fake_client), \
              patch.object(invitation_service, "new_auth_client", fake_client), \
              patch.object(invitation_service, "is_revoked", return_value=False):
@@ -167,6 +168,8 @@ def service_checks(database: str) -> None:
             with ThreadPoolExecutor(max_workers=2) as workers:
                 first = workers.submit(invitation_service.activate_invitation, activation)
                 if not update_entered.wait(10):
+                    if first.done():
+                        first.result()
                     raise RunnerGuardError("Activation did not reach provider")
                 with psycopg.connect(runner_url(database, "m0_runtime"), autocommit=True) as runtime:
                     with runtime.transaction():

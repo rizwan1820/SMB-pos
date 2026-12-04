@@ -13,6 +13,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 import psycopg
 from fastapi import HTTPException
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app.database.m0_runner_guard import RunnerGuardError, runner_url, verify_runner
@@ -84,7 +85,9 @@ def service_checks(database: str) -> None:
     from app.schemas.user import EmployeeInvite, EmployeeInviteActivation
     from app.services import invitation_service
 
-    engine = create_engine(runner_url(database, "m0_runtime"))
+    engine = create_engine(make_url(runner_url(database, "m0_runtime"))
+                           .set(drivername="postgresql+psycopg"),
+                           connect_args={"sslmode": "disable"})
     factory = sessionmaker(bind=engine, autoflush=False)
     actor_id = BUSINESSES[0][3]
     business_id = BUSINESSES[0][0]

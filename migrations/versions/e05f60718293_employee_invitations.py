@@ -30,6 +30,17 @@ def upgrade() -> None:
     op.add_column("businesses", sa.Column("seat_cap", sa.Integer(), nullable=True))
     op.create_check_constraint("ck_businesses_seat_cap_positive", "businesses",
                                "seat_cap IS NULL OR seat_cap > 0")
+    op.execute("DROP TRIGGER businesses_immutable_update ON public.businesses")
+    op.execute("""CREATE FUNCTION public.guard_business_seat_cap_update() RETURNS trigger
+        LANGUAGE plpgsql AS $$ BEGIN
+            IF current_user NOT IN ('smb_pos_m0_migrator', 'm0_migrator') OR
+               (to_jsonb(NEW) - 'seat_cap') IS DISTINCT FROM (to_jsonb(OLD) - 'seat_cap') THEN
+                RAISE EXCEPTION 'Business record is immutable';
+            END IF;
+            RETURN NEW;
+        END $$""")
+    op.execute("""CREATE TRIGGER businesses_immutable_update BEFORE UPDATE ON public.businesses
+        FOR EACH ROW EXECUTE FUNCTION public.guard_business_seat_cap_update()""")
     for name, length in (("email", 320), ("phone", 50), ("designation", 100), ("address", 500)):
         op.add_column("profiles", sa.Column(name, sa.String(length), nullable=True))
     op.create_index("uq_profiles_business_email", "profiles",

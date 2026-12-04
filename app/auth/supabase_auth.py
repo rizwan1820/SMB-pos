@@ -37,7 +37,7 @@ supabase = create_client(
 )
 
 
-def new_auth_client():
+def _new_client(key: str):
     """Borrow sockets, never an authenticated HTTP or Supabase client."""
     # Preserve HTTPX's environment/system-proxy routing when configured. In that
     # case only TLS configuration is reused; do not bypass a proxy to save time.
@@ -52,9 +52,21 @@ def new_auth_client():
     try:
         return create_client(
             SUPABASE_URL,
-            SUPABASE_KEY,
+            key,
             options=ClientOptions(auto_refresh_token=False, persist_session=False, httpx_client=http),
         )
     except Exception:
         http.close()
         raise
+
+
+def new_auth_client():
+    return _new_client(SUPABASE_KEY)
+
+
+def new_admin_auth_client():
+    """Use a separate server-only key for invitation administration."""
+    key = os.getenv("SUPABASE_ADMIN_KEY")
+    if not key:
+        raise RuntimeError("Invitation administration is not configured")
+    return _new_client(key)

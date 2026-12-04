@@ -18,7 +18,9 @@ def user_response(profile, role_name=None):
     return {
         "id": profile.id,
         "name": profile.name,
-        "email": None,
+        "email": profile.email,
+        "phone": profile.phone,
+        "designation": profile.designation,
         "business_id": profile.business_id,
         "role_id": profile.role_id,
         "role": role_name,

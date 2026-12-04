@@ -9,7 +9,8 @@ from app.database.tenant_context import tenant_session
 from app.schemas.user import UserCreate
 from app.schemas.user import UserLogin
 from app.schemas.user import UserRoleUpdate
-from app.services import user_service
+from app.schemas.user import EmployeeInvite, EmployeeInviteActivation, EmployeeInviteCompletion
+from app.services import invitation_service, user_service
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from uuid import UUID
 
@@ -33,6 +34,34 @@ def get_users(current_user=Depends(require_permission("users.read")),
               limit: int = Query(default=50, ge=1, le=100),
               offset: int = Query(default=0, ge=0)):
     return user_service.get_users(current_user, limit, offset)
+
+
+@router.get("/users/seats")
+def get_employee_seats(current_user=Depends(require_permission("users.read"))):
+    return invitation_service.seat_summary(current_user)
+
+
+@router.post("/users/invitations", status_code=202)
+def invite_employee(payload: EmployeeInvite, current_user=Depends(get_current_user)):
+    return invitation_service.invite_employee(payload, current_user)
+
+
+@router.post("/users/invitations/{invitation_id}/reconcile")
+def reconcile_employee_invitation(invitation_id: UUID,
+                                  current_user=Depends(get_current_user)):
+    return invitation_service.reconcile_invitation(invitation_id, current_user)
+
+
+@router.post("/users/invitations/activate")
+def activate_employee_invitation(payload: EmployeeInviteActivation):
+    # The provider-verified invitee has no active local profile yet.
+    return invitation_service.activate_invitation(payload)
+
+
+@router.post("/users/invitations/complete")
+def complete_employee_invitation(payload: EmployeeInviteCompletion):
+    # Prove an uncertain password update by provider login; never repeat it.
+    return invitation_service.complete_activation(payload)
 
 
 @router.patch("/users/{user_id}/role")

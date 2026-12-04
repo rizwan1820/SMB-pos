@@ -13,10 +13,12 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
-type User = { id: string; name: string; role_id: string; role: string | null; status: string; created_at: string }
+type User = { id: string; name: string; email: string | null; designation: string | null; role_id: string; role: string | null; status: string; created_at: string }
 type Role = { id: string; name: string; is_owner: boolean; permission_names: string[] }
 type Me = { id: string; role_id: string }
 type Access = { permissions: string[] }
+type Invitation = { id: string; name: string; email: string; status: string; reserved_until: string }
+type Seats = { cap: number | null; active: number; pending: number; available: number; invitations: Invitation[] }
 
 const base = process.env.NEXT_PUBLIC_API_URL
 
@@ -37,6 +39,7 @@ export default function UsersPage() {
   const [me, setMe] = useState<string>("")
   const [myRoleId, setMyRoleId] = useState<string>("")
   const [access, setAccess] = useState<string[]>([])
+  const [seats, setSeats] = useState<Seats | null>(null)
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -46,6 +49,7 @@ export default function UsersPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const canAssign = access.includes("users.assign_role")
   const canDeactivate = access.includes("users.deactivate")
+  const canInvite = access.includes("users.invite")
   const canReadRoles = access.includes("roles.read")
   const actorIsOwner = roles.some((role) => role.id === myRoleId && role.is_owner)
 
@@ -62,11 +66,12 @@ export default function UsersPage() {
         setMe(identity.id)
         setMyRoleId(identity.role_id)
         setAccess(grants.permissions)
-        const [people, roleList] = await Promise.all([
+        const [people, roleList, capacity] = await Promise.all([
           request<User[]>("/users?limit=25&offset=0"),
           grants.permissions.includes("roles.read") ? request<Role[]>("/roles") : Promise.resolve([]),
+          request<Seats>("/users/seats"),
         ])
-        if (active) { setUsers(people); setRoles(roleList) }
+        if (active) { setUsers(people); setRoles(roleList); setSeats(capacity) }
       })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load users") })
       .finally(() => { if (active) setLoading(false) })
@@ -74,7 +79,7 @@ export default function UsersPage() {
   }, [])
 
   const visible = useMemo(() => users.filter((user) =>
-    `${user.name} ${user.role ?? ""} ${user.status}`.toLowerCase().includes(search.toLowerCase())
+    `${user.name} ${user.email ?? ""} ${user.designation ?? ""} ${user.role ?? ""} ${user.status}`.toLowerCase().includes(search.toLowerCase())
   ), [users, search])
 
   async function changeRole(user: User, roleId: string) {
@@ -113,22 +118,25 @@ export default function UsersPage() {
   return <main className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-semibold">Company Users</h1><p className="text-sm text-muted-foreground">Employees in this workspace</p></div>
-      <div className="flex gap-2"><Button disabled title="Seat and invitation policy pending">Add User</Button><Button variant="outline" render={<Link href="/settings/roles" />}>Roles</Button></div>
+      <div className="flex gap-2"><Button disabled={!canInvite || !seats?.available} title={seats?.cap == null ? "Seat capacity is not configured" : undefined} render={<Link href="/settings/users/invite" />}>Add User</Button><Button variant="outline" render={<Link href="/settings/roles" />}>Roles</Button></div>
     </div>
-    <p className="text-sm text-muted-foreground">New employees remain unavailable until seat and invitation rules are approved.</p>
+    <p className="text-sm text-muted-foreground">Seats: {seats?.cap == null ? "capacity not configured" : `${seats.active} active + ${seats.pending} pending of ${seats.cap}`}. Invitations reserve a seat for 24 hours.</p>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     <Card><CardHeader><CardTitle>Users</CardTitle></CardHeader><CardContent className="space-y-4">
       <Input aria-label="Search users on this page" placeholder="Search users" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-muted/60"><tr>
-        <th className="px-4 py-3">Name</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th><th className="px-4 py-3">Action</th>
+      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-primary text-primary-foreground"><tr>
+        <th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Designation</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th><th className="px-4 py-3">Action</th>
       </tr></thead><tbody className="divide-y">
-        {loading ? <tr><td colSpan={5} className="p-5">Loading users…</td></tr> : visible.length === 0 ? <tr><td colSpan={5} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>
+        {loading ? <tr><td colSpan={7} className="p-5">Loading users…</td></tr> : visible.length === 0 ? <tr><td colSpan={7} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>
           <td className="px-4 py-3 font-medium">{user.name}</td>
+          <td className="px-4 py-3">{user.email ?? "—"}</td>
+          <td className="px-4 py-3">{user.designation ?? "—"}</td>
           <td className="px-4 py-3">{canAssign && canReadRoles && user.status === "active" ? <select aria-label={`Role for ${user.name}`} className="rounded-md border bg-background px-2 py-1" value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</select> : user.role ?? "—"}</td>
           <td className="px-4 py-3 capitalize">{user.status}</td><td className="px-4 py-3">{new Date(user.created_at).toLocaleDateString()}</td>
           <td className="px-4 py-3"><Button size="sm" variant="outline" disabled={!canDeactivate || user.status !== "active" || busy === user.id} onClick={() => setConfirmUser(user)}>Deactivate</Button></td>
         </tr>)}</tbody></table></div>
+      {seats?.invitations && seats.invitations.length > 0 && <div className="space-y-2"><h2 className="font-semibold">Pending invitations</h2><div className="divide-y rounded-lg border">{seats.invitations.map((invite) => <div key={invite.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{invite.name} · {invite.email}</span><span className="capitalize">{invite.status.replaceAll("_", " ")}</span><span>Reserved until {new Date(invite.reserved_until).toLocaleString()}</span>{canInvite && ["dispatching", "needs_reconciliation"].includes(invite.status) && <Button size="sm" variant="outline" onClick={async () => { try { await request(`/users/invitations/${invite.id}/reconcile`, { method: "POST" }); setSeats(await request<Seats>("/users/seats")) } catch (err) { setError(err instanceof Error ? err.message : "Reconciliation failed") } }}>Reconcile</Button>}</div>)}</div></div>}
       <div className="flex items-center justify-between text-sm"><span>Page {page + 1}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || page === 0} onClick={() => void changePage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={loading || users.length < 25} onClick={() => void changePage(page + 1)}>Next</Button></div></div>
     </CardContent></Card>
     <AlertDialog open={confirmUser !== null} onOpenChange={(open) => { if (!open) setConfirmUser(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Deactivate employee?</AlertDialogTitle><AlertDialogDescription>Access for {confirmUser?.name} will stop. Historical activity remains attributed to this employee.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => void deactivate()}>Deactivate</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

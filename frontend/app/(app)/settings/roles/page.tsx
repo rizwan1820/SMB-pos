@@ -14,6 +14,7 @@ type Me = { role_id: string }
 const base = process.env.NEXT_PUBLIC_API_URL
 const labels: Record<string, string> = {
   "users.read": "View users", "roles.read": "View roles", "roles.manage": "Manage custom roles",
+  "users.invite": "Invite employees",
   "users.assign_role": "Assign employee roles", "users.deactivate": "Deactivate employees",
 }
 

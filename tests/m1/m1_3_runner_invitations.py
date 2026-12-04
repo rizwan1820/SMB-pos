@@ -243,6 +243,7 @@ def main() -> None:
     runtime_checks("m0_upgrade")
     service_checks("m0_upgrade")
     admin.service_checks("m0_upgrade")
+    os.environ.pop("DATABASE_URL", None)
     if populated:
         restore_and_check()
     print(f"PASS M1.3 invitations: {'populated upgrade and restore' if populated else 'fresh installation'}", flush=True)

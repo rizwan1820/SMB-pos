@@ -212,6 +212,7 @@ def service_checks(database: str) -> None:
                     raise RunnerGuardError("Provider identity not activated in approved tenant")
     finally:
         engine.dispose()
+        os.environ.pop("DATABASE_URL", None)
     print(f"PASS {database}: concurrent cap, single provider invite, reserved-to-active conversion and tenant membership", flush=True)
 
 

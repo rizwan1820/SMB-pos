@@ -49,18 +49,18 @@ class AuthBoundaryTests(unittest.TestCase):
 
     def test_verified_provider_identity_resolves_actor(self):
         identity = uuid4()
+        session_id = uuid4()
+        token = synthetic_token(str(session_id))
         actor = SimpleNamespace(id=identity, business_id=uuid4(), is_platform_admin=False)
         db = Mock()
         with patch.object(dependencies, "is_revoked", return_value=False), \
              patch.object(dependencies, "new_auth_client") as provider, \
              patch.object(dependencies, "SessionLocal", return_value=db), \
-             patch.object(dependencies, "resolve_actor", return_value=actor) as resolve, \
-             patch.object(dependencies, "require_active_app_session") as active_session:
+             patch.object(dependencies, "resolve_actor", return_value=actor) as resolve:
             provider.return_value.auth.get_user.return_value.user.id = identity
-            self.assertIs(dependencies.get_authenticated_actor("verified-token"), actor)
-            provider.return_value.auth.get_user.assert_called_once_with("verified-token")
-            resolve.assert_called_once_with(db, identity)
-            active_session.assert_called_once_with(db, "verified-token", actor)
+            self.assertIs(dependencies.get_authenticated_actor(token), actor)
+            provider.return_value.auth.get_user.assert_called_once_with(token)
+            resolve.assert_called_once_with(db, identity, session_id=session_id)
             db.close.assert_called_once()
 
     def test_provider_failure_denies_identity_without_database_actor_lookup(self):

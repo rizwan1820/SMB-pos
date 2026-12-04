@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
-from app.auth.actor import Actor
+from app.auth.actor import Actor, resolve_actor
 from app.auth.session_revocation import register_app_session, require_active_app_session
 from app.database.m0_test_guard import load_test_settings, verify_connection
 from app.database.tenant_context import tenant_session
@@ -77,6 +77,15 @@ def main() -> None:
                         with open_session(actor) as db:
                             register_app_session(db, jwt, actor)
                             require_active_app_session(db, jwt, actor)
+                            if resolve_actor(db, actor_id, session_id=session_id).id != actor_id:
+                                raise RuntimeError("Verified session actor mismatch")
+                            try:
+                                resolve_actor(db, actor_id, session_id=uuid4())
+                            except HTTPException as exc:
+                                if exc.status_code != 401:
+                                    raise
+                            else:
+                                raise RuntimeError("Unregistered session accepted")
                             db.rollback()
                         try:
                             user_service.deactivate_user(actor_id, actor)

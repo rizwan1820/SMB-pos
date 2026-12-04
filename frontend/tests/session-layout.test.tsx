@@ -145,8 +145,9 @@ it("coalesces overlapping focus and visibility checks without remounting the ver
     document.dispatchEvent(new Event("visibilitychange"))
   })
   expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2)
-  // Mounted data may remain only inside a hidden, inert workspace while checking.
-  expect(container.querySelector("[hidden][inert]")?.textContent).toContain("Tenant content")
+  // An ordinary focus check keeps the previously verified workspace usable.
+  expect(container.textContent).toContain("Tenant content")
+  expect(container.querySelector("[hidden][inert]")).toBeNull()
   await act(async () => finish(new Response(JSON.stringify(actorA), { status: 200 })))
   await settleSession()
   expect(container.querySelector("[hidden]")).toBeNull()
@@ -180,6 +181,20 @@ it("discards preserved workspace when focus revalidation fails", async () => {
   await act(async () => window.dispatchEvent(new Event("focus")))
   await settleSession()
   expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/login")
+})
+
+it("retires visible content as soon as a delayed focus check reports 401", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA), { status: 200 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  let finish!: (response: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve }))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(container.textContent).toContain("Tenant content")
+  await act(async () => finish(new Response("", { status: 401 })))
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(clear).toHaveBeenCalled()
   expect(replace).toHaveBeenCalledWith("/login")
 })
 

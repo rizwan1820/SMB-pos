@@ -6,7 +6,7 @@ import os
 from threading import Barrier
 from unittest.mock import patch
 from uuid import NAMESPACE_URL, uuid4, uuid5
-
+import psycopg
 from fastapi import HTTPException
 from sqlalchemy import create_engine, event, select, text
 from sqlalchemy.engine import make_url
@@ -33,6 +33,8 @@ def race(*actions):
 def main():
     url = runner_url("m0_upgrade", "m0_runtime")
     verify_runner(url, database="m0_upgrade", role="m0_runtime")
+    audit_url = runner_url("m0_upgrade", "m0_migrator")
+    verify_runner(audit_url, database="m0_upgrade", role="m0_migrator")
     os.environ.update(DATABASE_URL=url, SUPABASE_URL="https://synthetic.invalid",
                       SUPABASE_KEY="synthetic-test-only")
     from app.auth.actor import Actor
@@ -67,12 +69,37 @@ def main():
                                payment_method="cash")
 
     def snapshot():
-        # RLS filters each query to the bound tenant. Counts verify rollback of all writes.
+        # Runtime RLS filters financial reads to the bound tenant.
         with scoped(actor) as db:
-            tables = ("orders", "order_items", "payments", "invoices", "inventory_movements", "posting_requests")
-            counts = tuple(db.scalar(text("SELECT count(*) FROM " + table)) for table in tables)
-            counter = db.scalar(text("SELECT coalesce(sum(last_value),0) FROM invoice_counters"))
-            return (*counts, counter)
+            tables = (
+                "orders", "order_items", "payments", "invoices",
+                "inventory_movements", "posting_requests"
+            )
+            counts = tuple(
+                db.scalar(text("SELECT count(*) FROM " + table))
+                for table in tables
+            )
+            counter = db.scalar(
+                text("SELECT coalesce(sum(last_value),0) FROM invoice_counters")
+            )
+
+        # Audit reads require the guarded disposable migrator role.
+        with psycopg.connect(audit_url, connect_timeout=8, sslmode="disable") as conn:
+            with conn.cursor() as cur:
+                cur.execute("SET TRANSACTION READ ONLY")
+                cur.execute(
+                    "SELECT set_config('app.actor_id', %s, true), "
+                    "set_config('app.business_id', %s, true)",
+                    (str(profile), str(business))
+                )
+                cur.execute(
+                    "SELECT count(*) FROM public.admin_audit_events "
+                    "WHERE business_id = %s",
+                    (business,)
+                )
+                audit_count = cur.fetchone()[0]
+
+        return (*counts, counter, audit_count)
 
     try:
         with patch.object(order_service, "tenant_session", scoped), patch.object(inventory_service, "tenant_session", scoped), patch.object(posting, "tenant_session", scoped):
@@ -87,7 +114,7 @@ def main():
             if Decimal(str(result["total_amount"])) != Decimal("4.00"):
                 raise RunnerGuardError("Checkout lost exact totals")
             delta = tuple(new - old for new, old in zip(snapshot(), before))
-            if delta != (1, 2, 1, 1, 2, 1, 1):
+            if delta != (1, 2, 1, 1, 2, 1, 1, 1):
                 raise RunnerGuardError("Duplicate posting or counter allocation")
             try:
                 order_service.checkout(payload(first), actor, key)

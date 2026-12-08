@@ -1,5 +1,7 @@
 "use client"
 
+import { CatalogPager } from "@/components/ui/catalog-pager"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useState } from "react"
 import { Truck } from "lucide-react"
@@ -41,9 +43,10 @@ export default function SuppliersPage() {
   )
   const [form, setForm] = useState<SupplierFormState>(emptySupplierForm)
 
+  const [page, setPage] = useState(0)
   const suppliersQuery = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: getSuppliers,
+    queryKey: ["suppliers", page],
+    queryFn: () => getSuppliers("", page),
   })
   const suppliers = suppliersQuery.data ?? []
   const error =
@@ -142,6 +145,7 @@ export default function SuppliersPage() {
             </div>
           ) : null}
 
+          <CatalogPager page={page} onPage={setPage} count={suppliers.length} />
           <SupplierTable
             suppliers={suppliers}
             loading={suppliersQuery.isLoading}

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
   Package,
@@ -21,8 +22,18 @@ export function AppSidebar({
 }: {
   isPlatformAdmin?: boolean
 }) {
+  const pathname = usePathname()
+  const routes = isPlatformAdmin
+    ? ["/admin/businesses"]
+    : ["/dashboard", "/products", "/pos", "/orders", "/invoices", "/returns", "/reports", "/inventory", "/customers", "/suppliers", "/settings", "/settings/users", "/settings/roles"]
+  const activeRoute = routes.filter((route) => pathname === route || pathname.startsWith(`${route}/`))
+    .sort((a, b) => b.length - a.length)[0]
+  const navigationClass = (route: string) =>
+    `flex items-center gap-3 rounded-md border-l-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-ring ${activeRoute === route
+      ? "border-sidebar-primary bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+      : "border-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"}`
   return (
-    <aside className="flex min-h-screen w-64 flex-col border-r bg-background p-4">
+    <aside className="flex min-h-screen w-64 flex-col border-r border-sidebar-border bg-sidebar p-4 text-sidebar-foreground">
       <div className="mb-8">
         <h2 className="text-xl font-semibold">SMB POS</h2>
         <p className="text-sm text-muted-foreground">
@@ -30,11 +41,12 @@ export function AppSidebar({
         </p>
       </div>
 
-      <nav className="flex flex-col gap-2">
+      <nav className="flex flex-col gap-1">
         {isPlatformAdmin ? (
           <Link
             href="/admin/businesses"
-            className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+            className={navigationClass("/admin/businesses")}
+            aria-current={activeRoute === "/admin/businesses" ? "page" : undefined}
           >
             <Building2 size={18} />
             Businesses
@@ -43,7 +55,7 @@ export function AppSidebar({
           <>
         <Link
           href="/dashboard"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/dashboard")}
         >
           <LayoutDashboard size={18} />
           Dashboard
@@ -51,7 +63,7 @@ export function AppSidebar({
 
         <Link
           href="/products"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/products")}
         >
           <Package size={18} />
           Products
@@ -59,7 +71,7 @@ export function AppSidebar({
 
         <Link
           href="/pos"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/pos")}
         >
           <ShoppingCart size={18} />
           POS
@@ -67,7 +79,7 @@ export function AppSidebar({
 
         <Link
           href="/orders"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/orders")}
         >
           <ReceiptText size={18} />
           Orders
@@ -75,7 +87,7 @@ export function AppSidebar({
 
         <Link
           href="/invoices"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/invoices")}
         >
           <FileText size={18} />
           Invoices
@@ -83,7 +95,7 @@ export function AppSidebar({
 
         <Link
           href="/returns"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/returns")}
         >
           <RotateCcw size={18} />
           Returns
@@ -91,7 +103,7 @@ export function AppSidebar({
 
         <Link
           href="/reports"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/reports")}
         >
           <BarChart3 size={18} />
           Reports
@@ -99,7 +111,7 @@ export function AppSidebar({
 
         <Link
           href="/inventory"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/inventory")}
         >
           <Boxes size={18} />
           Inventory
@@ -107,7 +119,7 @@ export function AppSidebar({
 
         <Link
           href="/customers"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/customers")}
         >
           <Users size={18} />
           Customers
@@ -115,7 +127,7 @@ export function AppSidebar({
 
         <Link
           href="/suppliers"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/suppliers")}
         >
           <Truck size={18} />
           Suppliers
@@ -123,7 +135,7 @@ export function AppSidebar({
 
         <Link
           href="/settings"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/settings")}
         >
           <Settings size={18} />
           Settings
@@ -131,10 +143,18 @@ export function AppSidebar({
 
         <Link
           href="/settings/users"
-          className="flex items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+          className={navigationClass("/settings/users")}
         >
           <Users size={18} />
           Users
+        </Link>
+
+        <Link
+          href="/settings/roles"
+          className={navigationClass("/settings/roles")}
+        >
+          <Users size={18} />
+          Roles
         </Link>
 
           </>

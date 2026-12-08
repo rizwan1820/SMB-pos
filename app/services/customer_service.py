@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.customer import Customer
 from app.models.invoice import Invoice
 from app.models.order import Order
@@ -16,7 +16,7 @@ Return = import_module("app.models.return").Return
 
 
 def create_customer(customer, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         new_customer = Customer(
@@ -47,12 +47,15 @@ def create_customer(customer, current_user):
         db.close()
 
 
-def get_customers_for_business(business_id, search=None):
-    db = SessionLocal()
+def get_customers_for_business(current_user, search=None, limit=25, offset=0, active_only=False):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         query = db.query(Customer).filter(Customer.business_id == business_id)
 
+        if active_only:
+            query = query.filter(Customer.status != "archived")
         if search:
             search_value = f"%{search}%"
             query = query.filter(
@@ -63,14 +66,17 @@ def get_customers_for_business(business_id, search=None):
                 )
             )
 
+        if limit is not None:
+            query = query.order_by(Customer.name, Customer.id).limit(limit).offset(offset)
         return query.all()
 
     finally:
         db.close()
 
 
-def get_customer(customer_id, business_id):
-    db = SessionLocal()
+def get_customer(customer_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -94,8 +100,8 @@ def get_customer(customer_id, business_id):
         db.close()
 
 
-def get_customer_profile(customer_id, current_user):
-    db = SessionLocal()
+def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, return_offset=0):
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -151,7 +157,7 @@ def get_customer_profile(customer_id, current_user):
                 Order.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Order.created_at.desc())
+            .order_by(Order.created_at.desc(), Order.id.desc()).limit(limit).offset(order_offset)
             .all()
         )
 
@@ -177,7 +183,7 @@ def get_customer_profile(customer_id, current_user):
                 Return.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Return.created_at.desc())
+            .order_by(Return.created_at.desc(), Return.id.desc()).limit(limit).offset(return_offset)
             .all()
         )
 
@@ -247,8 +253,9 @@ def get_customer_profile(customer_id, current_user):
         db.close()
 
 
-def update_customer(customer_id, customer_update, business_id):
-    db = SessionLocal()
+def update_customer(customer_id, customer_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (
@@ -288,8 +295,9 @@ def update_customer(customer_id, customer_update, business_id):
         db.close()
 
 
-def archive_customer(customer_id, business_id):
-    db = SessionLocal()
+def archive_customer(customer_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         customer = (

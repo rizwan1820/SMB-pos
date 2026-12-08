@@ -17,7 +17,9 @@ export type OrderSummary = {
 
 export type OrderItem = {
   id: string
+  returned_quantity: string | number
   product_id: string
+  product_name?: string | null
   quantity: MoneyValue
   unit_price: MoneyValue
   discount_amount: MoneyValue
@@ -71,6 +73,7 @@ export type ReturnDetail = {
     id: string
     order_item_id: string
     product_id: string
+  product_name?: string | null
     quantity: MoneyValue
     unit_price: MoneyValue
     discount_amount: MoneyValue

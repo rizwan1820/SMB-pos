@@ -13,13 +13,16 @@ router = APIRouter()
 
 @router.get("/products")
 def get_products(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     search: Optional[str] = Query(default=None),
     category_id: Optional[UUID] = Query(default=None),
     status: Optional[str] = Query(default=None),
     current_user=Depends(get_current_user)
 ):
     return product_service.get_products_for_business(
-        current_user.business_id,
+        current_user,
+        limit=limit, offset=offset,
         search=search,
         category_id=category_id,
         status=status
@@ -33,7 +36,7 @@ def create_product(
 ):
     return product_service.create_product(
         product,
-        current_user.business_id
+        current_user
     )
 
 
@@ -46,7 +49,7 @@ def update_product(
     return product_service.update_product(
         product_id,
         product,
-        current_user.business_id
+        current_user
     )
 
 
@@ -57,7 +60,7 @@ def archive_product(
 ):
     return product_service.archive_product(
         product_id,
-        current_user.business_id
+        current_user
     )
 
 
@@ -70,7 +73,7 @@ def assign_supplier_to_product(
     return product_service.assign_supplier_to_product(
         product_id,
         supplier_id,
-        current_user.business_id
+        current_user
     )
 
 
@@ -81,5 +84,5 @@ def get_product_suppliers(
 ):
     return product_service.get_suppliers_for_product(
         product_id,
-        current_user.business_id
+        current_user
     )

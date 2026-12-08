@@ -3,9 +3,9 @@ from decimal import Decimal
 from importlib import import_module
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.customer import Customer
 from app.models.inventory_movement import InventoryMovement
 from app.models.order import Order
@@ -138,82 +138,80 @@ def low_stock_query(db, business_id):
 
 
 def get_dashboard(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    with tenant_session(current_user) as db:
+        return dashboard_in_transaction(db, range_name, start_date, end_date, current_user)
 
-    try:
-        start_at, end_at = resolve_date_range(
-            range_name,
-            start_date,
-            end_date,
-        )
 
-        sales = (
-            completed_orders_query(
-                db,
-                current_user.business_id,
-                start_at,
-                end_at,
-            )
-            .with_entities(
-                func.coalesce(func.sum(Order.total_amount), 0).label("total_sales"),
-                func.count(Order.id).label("order_count"),
-            )
-            .subquery()
-        )
+def dashboard_in_transaction(db, range_name, start_date, end_date, current_user):
+    start_at, end_at = resolve_date_range(
+        range_name,
+        start_date,
+        end_date,
+    )
 
-        refunds = completed_refunds_query(
+    sales = (
+        completed_orders_query(
             db,
             current_user.business_id,
             start_at,
             end_at,
-        ).with_entities(func.coalesce(func.sum(Refund.amount), 0)).scalar_subquery()
-
-        products = (
-            db.query(func.coalesce(func.sum(OrderItem.quantity), 0))
-            .join(Order, Order.id == OrderItem.order_id)
-            .filter(
-                Order.business_id == current_user.business_id,
-                Order.status == "completed",
-                Order.created_at >= start_at,
-                Order.created_at < end_at,
-            )
-            .scalar_subquery()
         )
-        low_stock = low_stock_query(db, current_user.business_id).subquery()
-        # Independent scalar aggregates avoid row multiplication between items,
-        # refunds and stock. Preserve every existing tenant/status/date predicate.
-        row = db.execute(select(
-            sales.c.total_sales,
-            sales.c.order_count,
-            refunds.label("total_refunds"),
-            products.label("products_sold"),
-            select(func.count()).select_from(low_stock).scalar_subquery().label("low_stock_count"),
-        )).one()
-        total_sales = decimal_value(row.total_sales)
-        order_count = row.order_count
-        total_refunds = decimal_value(row.total_refunds)
-        average_order_value = (
-            total_sales / Decimal(order_count)
-            if order_count
-            else Decimal("0.00")
+        .with_entities(
+            func.coalesce(func.sum(Order.total_amount), 0).label("total_sales"),
+            func.count(Order.id).label("order_count"),
         )
+        .subquery()
+    )
 
-        return {
-            "total_sales": total_sales,
-            "order_count": order_count,
-            "total_refunds": total_refunds,
-            "net_sales": total_sales - total_refunds,
-            "products_sold": decimal_value(row.products_sold),
-            "average_order_value": average_order_value,
-            "low_stock_count": row.low_stock_count,
-        }
+    refunds = completed_refunds_query(
+        db,
+        current_user.business_id,
+        start_at,
+        end_at,
+    ).with_entities(func.coalesce(func.sum(Refund.amount), 0)).scalar_subquery()
 
-    finally:
-        db.close()
+    products = (
+        db.query(func.coalesce(func.sum(OrderItem.quantity), 0))
+        .join(Order, Order.id == OrderItem.order_id)
+        .filter(
+            Order.business_id == current_user.business_id,
+            Order.status == "completed",
+            Order.created_at >= start_at,
+            Order.created_at < end_at,
+        )
+        .scalar_subquery()
+    )
+    low_stock = low_stock_query(db, current_user.business_id).subquery()
+    # Independent scalar aggregates avoid row multiplication between items,
+    # refunds and stock. Preserve every existing tenant/status/date predicate.
+    row = db.execute(select(
+        sales.c.total_sales,
+        sales.c.order_count,
+        refunds.label("total_refunds"),
+        products.label("products_sold"),
+        select(func.count()).select_from(low_stock).scalar_subquery().label("low_stock_count"),
+    )).one()
+    total_sales = decimal_value(row.total_sales)
+    order_count = row.order_count
+    total_refunds = decimal_value(row.total_refunds)
+    average_order_value = (
+        total_sales / Decimal(order_count)
+        if order_count
+        else Decimal("0.00")
+    )
 
+    return {
+        "total_sales": total_sales,
+        "order_count": order_count,
+        "total_refunds": total_refunds,
+        "net_sales": total_sales - total_refunds,
+        "products_sold": decimal_value(row.products_sold),
+        "average_order_value": average_order_value,
+        "low_stock_count": row.low_stock_count,
+    }
 
-def get_sales_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+def get_sales_report(range_name, start_date, end_date, current_user, limit=25, offset=0):
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -274,7 +272,7 @@ def get_sales_report(range_name, start_date, end_date, current_user):
                 Order.total_amount,
                 Order.status,
             )
-            .order_by(Order.created_at.desc())
+            .order_by(Order.created_at.desc(), Order.id).limit(limit).offset(offset)
             .all()
         )
 
@@ -310,8 +308,8 @@ def get_sales_report(range_name, start_date, end_date, current_user):
         db.close()
 
 
-def get_products_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+def get_products_report(range_name, start_date, end_date, current_user, limit=25, offset=0):
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -367,7 +365,7 @@ def get_products_report(range_name, start_date, end_date, current_user):
         low_stock_products = low_stock_query(
             db,
             current_user.business_id,
-        ).order_by(Product.name).all()
+        ).order_by(Product.name, Product.id).limit(limit).offset(offset).all()
 
         return {
             "top_by_quantity": [
@@ -405,7 +403,7 @@ def get_products_report(range_name, start_date, end_date, current_user):
 
 
 def get_customers_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -475,7 +473,7 @@ def get_customers_report(range_name, start_date, end_date, current_user):
 
 
 def get_returns_report(range_name, start_date, end_date, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         start_at, end_at = resolve_date_range(
@@ -545,8 +543,8 @@ def get_returns_report(range_name, start_date, end_date, current_user):
         db.close()
 
 
-def get_inventory_report(current_user):
-    db = SessionLocal()
+def get_inventory_report(current_user, limit=25, offset=0):
+    db = tenant_session(current_user)
 
     try:
         stock_totals = (
@@ -562,7 +560,7 @@ def get_inventory_report(current_user):
         current_stock = func.coalesce(stock_totals.c.current_stock, 0)
         line_value = current_stock * Product.cost_price
 
-        inventory_rows = (
+        catalog = (
             db.query(
                 Product.id,
                 Product.name,
@@ -578,9 +576,17 @@ def get_inventory_report(current_user):
                 Product.business_id == current_user.business_id,
                 Product.status.not_ilike("archived"),
             )
-            .order_by(Product.name)
-            .all()
+            .cte("catalog")
         )
+
+        page = select(catalog).order_by(catalog.c.name, catalog.c.id).limit(limit).offset(offset).subquery()
+        totals = select(func.sum(catalog.c.inventory_value).label("full_value"),
+                        func.count().label("total_rows")).select_from(catalog).subquery()
+        # Preserve totals even when the requested page is empty.
+        rows = db.execute(select(page, totals.c.full_value, totals.c.total_rows)
+                          .select_from(totals.outerjoin(page, true()))
+                          .order_by(page.c.name, page.c.id)).all()
+        inventory_rows = [row for row in rows if row.id is not None]
 
         movement_rows = (
             db.query(
@@ -602,12 +608,9 @@ def get_inventory_report(current_user):
             .all()
         )
 
-        total_inventory_value = sum(
-            decimal_value(row.inventory_value)
-            for row in inventory_rows
-        )
-
+        total_inventory_value = decimal_value(rows[0].full_value or 0)
         return {
+            "total_products": rows[0].total_rows,
             "current_inventory": [
                 {
                     "product_id": row.id,

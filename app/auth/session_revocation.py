@@ -9,9 +9,13 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy import insert, literal, select
+from uuid import UUID
 
 from app.database.connection import SessionLocal
 from app.auth.supabase_auth import new_auth_client
+from app.models.app_session import AppSession
+from app.models.profile import Profile
 
 
 def token_hash(token: str) -> str:
@@ -41,6 +45,39 @@ def token_expiry(token: str) -> datetime:
     if result <= datetime.now(timezone.utc):
         raise HTTPException(status_code=401, detail="Expired authentication")
     return result
+
+
+def verified_session_id(token: str) -> UUID:
+    try:
+        return UUID(token_claims(token)["session_id"])
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(status_code=401, detail="Session unavailable") from None
+
+
+def register_app_session(db, token: str, actor) -> None:
+    session_id = verified_session_id(token)
+    registration = insert(AppSession).from_select(
+        ["session_id", "business_id", "profile_id", "epoch"],
+        select(literal(session_id, type_=AppSession.session_id.type), Profile.business_id,
+               Profile.id, Profile.session_epoch).where(
+            Profile.id == actor.id, Profile.business_id == actor.business_id,
+            Profile.role_id == actor.role_id, Profile.status == "active"),
+    ).returning(AppSession.session_id)
+    if db.execute(registration).scalar_one_or_none() is None:
+        raise HTTPException(status_code=403, detail="Account unavailable")
+    db.commit()
+
+
+def require_active_app_session(db, token: str, actor) -> None:
+    session_id = verified_session_id(token)
+    row = db.execute(select(AppSession.epoch, Profile.session_epoch)
+                     .join(Profile, (Profile.id == AppSession.profile_id) &
+                           (Profile.business_id == AppSession.business_id))
+                     .where(AppSession.session_id == session_id,
+                            AppSession.profile_id == actor.id,
+                            AppSession.business_id == actor.business_id)).one_or_none()
+    if row is None or row[0] != row[1]:
+        raise HTTPException(status_code=401, detail="Session revoked")
 
 
 def is_revoked(token: str) -> bool:

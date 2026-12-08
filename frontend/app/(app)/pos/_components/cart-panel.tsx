@@ -1,5 +1,6 @@
 "use client"
 
+import { PartyPicker } from "@/components/ui/party-picker"
 import { Minus, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -8,13 +9,11 @@ import { Label } from "@/components/ui/label"
 import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
 import type {
   CartItem,
-  Customer,
   PaymentMethod,
 } from "@/app/(app)/pos/_lib/pos-types"
 
 type CartPanelProps = {
   cartItems: CartItem[]
-  customers: Customer[]
   selectedCustomerId: string
   discountAmount: string
   paymentMethod: PaymentMethod
@@ -35,7 +34,6 @@ type CartPanelProps = {
 
 export function CartPanel({
   cartItems,
-  customers,
   selectedCustomerId,
   discountAmount,
   paymentMethod,
@@ -116,19 +114,7 @@ export function CartPanel({
       <div className="space-y-3 border-t pt-4">
         <div className="space-y-2">
           <Label htmlFor="customer">Customer</Label>
-          <select
-            id="customer"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            value={selectedCustomerId}
-            onChange={(event) => onCustomerChange(event.target.value)}
-          >
-            <option value="">Walk-in customer</option>
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-              </option>
-            ))}
-          </select>
+          <PartyPicker kind="customers" id="customer" value={selectedCustomerId} onChange={onCustomerChange} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="discount">Discount amount</Label>

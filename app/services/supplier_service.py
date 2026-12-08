@@ -1,26 +1,29 @@
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.supplier import Supplier
 
 
-def get_suppliers_for_business(business_id):
-    db = SessionLocal()
+def get_suppliers_for_business(current_user, search="", active_only=False, limit=25, offset=0):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
-        return (
-            db.query(Supplier)
-            .filter(Supplier.business_id == business_id)
-            .all()
-        )
+        query = db.query(Supplier).filter(Supplier.business_id == business_id)
+        if search:
+            query = query.filter(Supplier.name.ilike(f"%{search}%"))
+        if active_only:
+            query = query.filter(Supplier.status == "active")
+        return query.order_by(Supplier.name, Supplier.id).limit(limit).offset(offset).all()
 
     finally:
         db.close()
 
 
-def create_supplier(supplier, business_id):
-    db = SessionLocal()
+def create_supplier(supplier, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         new_supplier = Supplier(
@@ -51,8 +54,9 @@ def create_supplier(supplier, business_id):
         db.close()
 
 
-def update_supplier(supplier_id, supplier_update, business_id):
-    db = SessionLocal()
+def update_supplier(supplier_id, supplier_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         supplier = (
@@ -92,8 +96,9 @@ def update_supplier(supplier_id, supplier_update, business_id):
         db.close()
 
 
-def archive_supplier(supplier_id, business_id):
-    db = SessionLocal()
+def archive_supplier(supplier_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         supplier = (

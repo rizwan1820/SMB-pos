@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useParams } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { ArrowLeft, Loader2 } from "lucide-react"
 
 import {
@@ -13,7 +13,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { getCustomerProfile } from "@/app/(app)/customers/_lib/customer-api"
-import type { CustomerProfile } from "@/app/(app)/customers/_lib/customer-types"
+import { useQuery } from "@tanstack/react-query"
+import { CatalogPager } from "@/components/ui/catalog-pager"
 import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
 
 function formatMoney(value: string | number, currency: string) {
@@ -51,51 +52,17 @@ function label(value: string | null) {
 
 export default function CustomerProfilePage() {
   const params = useParams<{ customer_id: string }>()
-  const [profile, setProfile] = useState<CustomerProfile | null>(null)
-  const [currency, setCurrency] = useState("USD")
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let active = true
-
-    async function loadProfile() {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const [profileData, settings] = await Promise.all([
-          getCustomerProfile(params.customer_id),
-          getBusinessSettings(),
-        ])
-
-        if (!active) {
-          return
-        }
-
-        setProfile(profileData)
-        setCurrency(settings.currency || "USD")
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load customer profile."
-          )
-        }
-      } finally {
-        if (active) {
-          setLoading(false)
-        }
-      }
-    }
-
-    loadProfile()
-
-    return () => {
-      active = false
-    }
-  }, [params.customer_id])
+  const [orderPage, setOrderPage] = useState(0)
+  const [returnPage, setReturnPage] = useState(0)
+  const history = useQuery({
+    queryKey: ["customers", "profile", params.customer_id, orderPage, returnPage],
+    queryFn: () => getCustomerProfile(params.customer_id, orderPage, returnPage),
+  })
+  const settings = useQuery({ queryKey: ["business-settings"], queryFn: () => getBusinessSettings() })
+  const loading = history.isLoading || settings.isLoading
+  const error = history.error?.message || settings.error?.message
+  const profile = error ? undefined : history.data
+  const currency = settings.data?.currency || "USD"
 
   return (
     <main className="space-y-5">
@@ -266,6 +233,7 @@ export default function CustomerProfilePage() {
                 </table>
               </div>
             </CardContent>
+            <CatalogPager page={orderPage} count={profile.orders.length} onPage={setOrderPage} />
           </Card>
 
           <Card className="rounded-lg">
@@ -332,6 +300,7 @@ export default function CustomerProfilePage() {
                 </table>
               </div>
             </CardContent>
+            <CatalogPager page={returnPage} count={profile.returns.length} onPage={setReturnPage} />
           </Card>
         </>
       ) : null}

@@ -1,12 +1,13 @@
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.category import Category
 
 
-def create_category(category, business_id):
-    db = SessionLocal()
+def create_category(category, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         new_category = Category(
@@ -31,8 +32,9 @@ def create_category(category, business_id):
     finally:
         db.close()
 
-def get_categories_for_business(business_id):
-    db = SessionLocal()
+def get_categories_for_business(current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         categories = (
@@ -47,8 +49,9 @@ def get_categories_for_business(business_id):
         db.close()
 
 
-def update_category(category_id, category_update, business_id):
-    db = SessionLocal()
+def update_category(category_id, category_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         category = (
@@ -85,8 +88,9 @@ def update_category(category_id, category_update, business_id):
         db.close()
 
 
-def archive_category(category_id, business_id):
-    db = SessionLocal()
+def archive_category(category_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         category = (

@@ -1,7 +1,11 @@
 "use client"
 
+import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
+import { hasPendingCheckout, settleCheckout } from "./_lib/checkout-intent"
 
 import {
   Card,
@@ -14,21 +18,21 @@ import { CartPanel } from "@/app/(app)/pos/_components/cart-panel"
 import { CheckoutSummary } from "@/app/(app)/pos/_components/checkout-summary"
 import { ProductPicker } from "@/app/(app)/pos/_components/product-picker"
 import {
-  checkout,
-  getPosCustomers,
   getPosProducts,
   toNumber,
 } from "@/app/(app)/pos/_lib/pos-api"
 import type {
   CartItem,
   CheckoutResult,
-  Customer,
   PaymentMethod,
   Product,
 } from "@/app/(app)/pos/_lib/pos-types"
 
 export default function PosPage() {
   const queryClient = useQueryClient()
+  const identity = useWorkspaceIdentity()
+  const submitting = useRef(false)
+  const [pending, setPending] = useState(false)
   const [cartItems, setCartItems] = useState<CartItem[]>([])
   const [productSearch, setProductSearch] = useState("")
   const [selectedCustomerId, setSelectedCustomerId] = useState("")
@@ -41,24 +45,21 @@ export default function PosPage() {
     null
   )
 
+  const [term, setTerm] = useState("")
+  const [page, setPage] = useState(0)
+  useEffect(() => {
+    const timer = setTimeout(() => { setTerm(productSearch.trim()); setPage(0) }, 200)
+    return () => clearTimeout(timer)
+  }, [productSearch])
   const productsQuery = useQuery({
-    queryKey: ["pos", "products"],
-    queryFn: getPosProducts,
-  })
-  const customersQuery = useQuery({
-    queryKey: ["pos", "customers"],
-    queryFn: getPosCustomers,
+    queryKey: ["pos", "products", term, page],
+    queryFn: () => getPosProducts(term, page),
   })
   const products = (productsQuery.data ?? []).filter(
     (product) => product.status !== "archived"
   )
-  const customers = (customersQuery.data ?? []).filter(
-    (customer) => customer.status !== "archived"
-  )
-  const loading = productsQuery.isLoading || customersQuery.isLoading
-  const error =
-    (productsQuery.error instanceof Error ? productsQuery.error.message : null) ??
-    (customersQuery.error instanceof Error ? customersQuery.error.message : null)
+  const loading = productsQuery.isLoading
+  const error = productsQuery.error instanceof Error ? productsQuery.error.message : null
 
   const totals = useMemo(() => {
     const subtotal = cartItems.reduce(
@@ -132,17 +133,33 @@ export default function PosPage() {
     )
   }
 
-  async function handleCheckout() {
-    if (processing || cartItems.length === 0) {
+  useEffect(() => {
+    function check() {
+      try { setPending(hasPendingCheckout(identity)) }
+      catch { setCheckoutError("Checkout storage is unavailable. Previous sales cannot be verified.") }
+    }
+    check()
+    window.addEventListener("storage", check)
+    return () => window.removeEventListener("storage", check)
+  }, [identity])
+
+  async function handleCheckout(checkOnly = false) {
+    if (submitting.current || (!checkOnly && cartItems.length === 0)) {
       return
     }
 
+    if (!checkOnly && cartItems.some(item => stockThousandths(item.quantity) === null)) {
+      setCheckoutError(quantityMessage)
+      return
+    }
+
+    submitting.current = true
     setProcessing(true)
     setCheckoutError(null)
     setCheckoutResult(null)
 
     try {
-      const result = await checkout({
+      const { result, matchesCart } = await settleCheckout(identity, {
         customer_id: selectedCustomerId || null,
         items: cartItems.map((item) => ({
           product_id: item.product.id,
@@ -151,13 +168,15 @@ export default function PosPage() {
         discount_amount: discountAmount || "0",
         payment_method: paymentMethod,
         payment_reference: paymentReference.trim() || null,
-      })
+      }, checkOnly)
 
       setCheckoutResult(result)
-      setCartItems([])
-      setSelectedCustomerId("")
-      setDiscountAmount("0")
-      setPaymentReference("")
+      if (matchesCart) {
+        setCartItems([])
+        setSelectedCustomerId("")
+        setDiscountAmount("0")
+        setPaymentReference("")
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
         queryClient.invalidateQueries({ queryKey: ["products"] }),
@@ -173,6 +192,9 @@ export default function PosPage() {
         err instanceof Error ? err.message : "Checkout could not be completed."
       )
     } finally {
+      submitting.current = false
+      try { setPending(hasPendingCheckout(identity)) }
+      catch { setCheckoutError("Checkout storage is unavailable. Verify the last sale before retrying.") }
       setProcessing(false)
     }
   }
@@ -203,10 +225,15 @@ export default function PosPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <div className="mb-2 flex items-center gap-2">
+              <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+              <span>Page {page + 1}</span>
+              <Button variant="outline" disabled={products.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
+            </div>
             <ProductPicker
               products={products}
               search={productSearch}
-              loading={loading}
+              loading={loading || term !== productSearch.trim()}
               onSearchChange={setProductSearch}
               onAddProduct={addProduct}
             />
@@ -221,6 +248,7 @@ export default function PosPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {pending && <Button disabled={processing} variant="outline" onClick={() => void handleCheckout(true)}>Check previous sale</Button>}
             {checkoutError ? (
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
                 {checkoutError}
@@ -229,7 +257,6 @@ export default function PosPage() {
 
             <CartPanel
               cartItems={cartItems}
-              customers={customers}
               selectedCustomerId={selectedCustomerId}
               discountAmount={discountAmount}
               paymentMethod={paymentMethod}
@@ -245,7 +272,7 @@ export default function PosPage() {
               onIncrease={increaseQuantity}
               onDecrease={decreaseQuantity}
               onRemove={removeItem}
-              onCheckout={handleCheckout}
+              onCheckout={() => void handleCheckout()}
             />
           </CardContent>
         </Card>

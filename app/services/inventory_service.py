@@ -1,8 +1,9 @@
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, insert
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.services.stock_guard import lock_products, stock_after_lock
+from app.database.tenant_context import tenant_session
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
 
@@ -10,24 +11,18 @@ from app.models.product import Product
 STOCK_DECREASE_TYPES = {"adjustment_out", "damaged", "lost"}
 
 
+def _post_movement(db, **values):
+    movement = db.scalars(insert(InventoryMovement).values(**values).returning(InventoryMovement)).one()
+    db.expunge(movement)
+    db.commit()
+    return movement
+
+
 def create_opening_stock(stock, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
-        product = (
-            db.query(Product)
-            .filter(
-                Product.id == stock.product_id,
-                Product.business_id == current_user.business_id
-            )
-            .first()
-        )
-
-        if not product:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found"
-            )
+        lock_products(db, current_user.business_id, [stock.product_id])
 
         if stock.quantity <= 0:
             raise HTTPException(
@@ -35,7 +30,8 @@ def create_opening_stock(stock, current_user):
                 detail="Opening stock quantity must be greater than 0"
             )
 
-        movement = InventoryMovement(
+        return _post_movement(
+            db,
             business_id=current_user.business_id,
             product_id=stock.product_id,
             movement_type="opening",
@@ -45,11 +41,6 @@ def create_opening_stock(stock, current_user):
             created_by=current_user.id
         )
 
-        db.add(movement)
-        db.commit()
-        db.refresh(movement)
-
-        return movement
 
     except IntegrityError:
         db.rollback()
@@ -64,23 +55,10 @@ def create_opening_stock(stock, current_user):
 
 
 def receive_stock(stock, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
-        product = (
-            db.query(Product)
-            .filter(
-                Product.id == stock.product_id,
-                Product.business_id == current_user.business_id
-            )
-            .first()
-        )
-
-        if not product:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found"
-            )
+        lock_products(db, current_user.business_id, [stock.product_id])
 
         if stock.quantity <= 0:
             raise HTTPException(
@@ -88,7 +66,8 @@ def receive_stock(stock, current_user):
                 detail="Received quantity must be greater than 0"
             )
 
-        movement = InventoryMovement(
+        return _post_movement(
+            db,
             business_id=current_user.business_id,
             product_id=stock.product_id,
             movement_type="received",
@@ -98,11 +77,6 @@ def receive_stock(stock, current_user):
             created_by=current_user.id
         )
 
-        db.add(movement)
-        db.commit()
-        db.refresh(movement)
-
-        return movement
 
     except IntegrityError:
         db.rollback()
@@ -117,44 +91,27 @@ def receive_stock(stock, current_user):
 
 
 def get_product_stock(product_id, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
-        product = (
-            db.query(Product)
-            .filter(
-                Product.id == product_id,
-                Product.business_id == current_user.business_id
-            )
-            .first()
+        row = (
+            db.query(Product.id, func.coalesce(func.sum(InventoryMovement.quantity), 0))
+            .outerjoin(InventoryMovement, (InventoryMovement.product_id == Product.id)
+                       & (InventoryMovement.business_id == Product.business_id))
+            .filter(Product.id == product_id, Product.business_id == current_user.business_id)
+            .group_by(Product.id)
+            .one_or_none()
         )
-
-        if not product:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found"
-            )
-
-        current_stock = (
-            db.query(func.sum(InventoryMovement.quantity))
-            .filter(
-                InventoryMovement.product_id == product_id,
-                InventoryMovement.business_id == current_user.business_id
-            )
-            .scalar()
-        )
-
-        return {
-            "product_id": product_id,
-            "current_stock": current_stock or 0
-        }
+        if row is None:
+            raise HTTPException(status_code=404, detail="Product not found")
+        return {"product_id": row[0], "current_stock": row[1] or 0}
 
     finally:
         db.close()
 
 
-def get_low_stock_products(current_user):
-    db = SessionLocal()
+def get_low_stock_products(current_user, limit=25, offset=0):
+    db = tenant_session(current_user)
 
     try:
         stock_totals = (
@@ -188,6 +145,7 @@ def get_low_stock_products(current_user):
                 Product.status.not_ilike("archived"),
                 current_stock <= Product.low_stock_threshold
             )
+            .order_by(Product.name, Product.id).limit(limit).offset(offset)
             .all()
         )
 
@@ -207,23 +165,11 @@ def get_low_stock_products(current_user):
 
 
 def adjust_stock(adjustment, current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
-        product = (
-            db.query(Product)
-            .filter(
-                Product.id == adjustment.product_id,
-                Product.business_id == current_user.business_id
-            )
-            .first()
-        )
-
-        if not product:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found"
-            )
+        products = lock_products(db, current_user.business_id, [adjustment.product_id])
+        product = products[adjustment.product_id]
 
         if product.status == "archived":
             raise HTTPException(
@@ -232,14 +178,7 @@ def adjust_stock(adjustment, current_user):
             )
 
         if adjustment.adjustment_type in STOCK_DECREASE_TYPES:
-            current_stock = (
-                db.query(func.sum(InventoryMovement.quantity))
-                .filter(
-                    InventoryMovement.product_id == adjustment.product_id,
-                    InventoryMovement.business_id == current_user.business_id
-                )
-                .scalar()
-            ) or 0
+            current_stock = stock_after_lock(db, current_user.business_id, products)[product.id]
 
             if current_stock - adjustment.quantity < 0:
                 raise HTTPException(
@@ -251,7 +190,8 @@ def adjust_stock(adjustment, current_user):
         else:
             signed_quantity = adjustment.quantity
 
-        movement = InventoryMovement(
+        return _post_movement(
+            db,
             business_id=current_user.business_id,
             product_id=adjustment.product_id,
             movement_type=adjustment.adjustment_type,
@@ -261,11 +201,6 @@ def adjust_stock(adjustment, current_user):
             created_by=current_user.id
         )
 
-        db.add(movement)
-        db.commit()
-        db.refresh(movement)
-
-        return movement
 
     except IntegrityError:
         db.rollback()
@@ -279,8 +214,8 @@ def adjust_stock(adjustment, current_user):
         db.close()
 
 
-def get_product_movements(product_id, current_user):
-    db = SessionLocal()
+def get_product_movements(product_id, current_user, limit=25, offset=0):
+    db = tenant_session(current_user)
 
     try:
         product = (
@@ -304,7 +239,7 @@ def get_product_movements(product_id, current_user):
                 InventoryMovement.product_id == product_id,
                 InventoryMovement.business_id == current_user.business_id
             )
-            .order_by(InventoryMovement.created_at.desc())
+            .order_by(InventoryMovement.created_at.desc(), InventoryMovement.id.desc()).limit(limit).offset(offset)
             .all()
         )
 

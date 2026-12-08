@@ -15,13 +15,14 @@ def get_invoices(
     search: str | None = Query(default=None),
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
     current_user=Depends(get_current_user),
 ):
     return invoice_service.get_invoices(
         current_user=current_user,
         search=search,
         start_date=start_date,
-        end_date=end_date,
+        end_date=end_date, limit=limit, offset=offset,
     )
 
 

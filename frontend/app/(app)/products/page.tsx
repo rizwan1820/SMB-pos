@@ -38,6 +38,7 @@ import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
 export default function ProductsPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(0)
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [categoryId, setCategoryId] = useState("all")
   const [status, setStatus] = useState("active")
@@ -53,6 +54,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
+      setPage(0)
       setDebouncedSearch(search)
     }, 250)
 
@@ -60,8 +62,8 @@ export default function ProductsPage() {
   }, [search])
 
   const productsQuery = useQuery({
-    queryKey: ["products", { search: debouncedSearch, categoryId, status }],
-    queryFn: () => getProducts({ search: debouncedSearch, categoryId, status }),
+    queryKey: ["products", { search: debouncedSearch, categoryId, status, page }],
+    queryFn: () => getProducts({ search: debouncedSearch, categoryId, status, page }),
   })
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
@@ -252,8 +254,8 @@ export default function ProductsPage() {
             categoryId={categoryId}
             status={status}
             onSearchChange={setSearch}
-            onCategoryChange={setCategoryId}
-            onStatusChange={setStatus}
+            onCategoryChange={(value) => { setPage(0); setCategoryId(value) }}
+            onStatusChange={(value) => { setPage(0); setStatus(value) }}
           />
 
           {error ? (
@@ -262,6 +264,11 @@ export default function ProductsPage() {
             </div>
           ) : null}
 
+          <div className="flex items-center gap-2">
+            <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span>Page {page + 1}</span>
+            <Button variant="outline" disabled={productsQuery.data?.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>
           <ProductTable
             products={products}
             categoryNameById={categoryNameById}

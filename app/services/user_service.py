@@ -1,19 +1,26 @@
 from contextlib import closing
+from uuid import UUID
 
 from app.auth.supabase_auth import new_auth_client, supabase
-from app.auth.actor import resolve_actor
+from app.auth.actor import Actor, resolve_actor
+from app.auth.admin_policy import audit_admin, lock_tenant_and_authorize, role_grants
+from app.auth.session_revocation import register_app_session
 from app.database.connection import SessionLocal
+from app.database.tenant_context import bind_verified_actor, tenant_session
 from app.models.business import Business
 from app.models.profile import Profile
 from app.models.role import Role
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 
-def user_response(profile, role_name=None):
+def user_response(profile: Profile | Actor, role_name=None):
     return {
         "id": profile.id,
         "name": profile.name,
-        "email": None,
+        "email": profile.email,
+        "phone": profile.phone,
+        "designation": profile.designation,
         "business_id": profile.business_id,
         "role_id": profile.role_id,
         "role": role_name,
@@ -23,11 +30,12 @@ def user_response(profile, role_name=None):
     }
 
 
-def current_user_response(profile):
-    return user_response(profile)
+def current_user_response(actor: Actor):
+    return user_response(actor)
 
 
 def create_user(user, current_user):
+    raise HTTPException(status_code=403, detail="User creation pending approved membership policy")
     db = SessionLocal()
 
     try:
@@ -105,26 +113,91 @@ def create_user(user, current_user):
         db.close()
 
 
-def get_users(current_user):
-    db = SessionLocal()
+def get_users(current_user, limit: int = 50, offset: int = 0):
+    with tenant_session(current_user) as db:
+        return get_users_in_transaction(db, current_user, limit, offset)
 
-    try:
-        users = (
-            db.query(Profile, Role.name.label("role_name"))
-            .join(Role, Role.id == Profile.role_id)
-            .filter(
-                Profile.business_id == current_user.business_id,
-                Role.business_id == current_user.business_id,
-            )
-            .order_by(Profile.created_at.desc())
-            .all()
+
+def get_users_in_transaction(db, current_user, limit, offset):
+    users = (
+        db.query(Profile, Role.name.label("role_name"))
+        .join(Role, Role.id == Profile.role_id)
+        .filter(
+            Profile.business_id == current_user.business_id,
+            Profile.is_platform_admin.is_(False),
+            Role.business_id == current_user.business_id,
         )
+        .order_by(Profile.created_at.desc())
+        .limit(limit).offset(offset)
+        .all()
+    )
 
-        return [
-            user_response(profile, role_name)
-            for profile, role_name in users
-        ]
+    return [
+        user_response(profile, role_name)
+        for profile, role_name in users
+    ]
 
+
+def assign_role(target_id, role_id, actor):
+    db = tenant_session(actor)
+    try:
+        _, actor_role, actor_grants = lock_tenant_and_authorize(db, actor, "users.assign_role")
+        target = db.execute(select(Profile).where(Profile.id == target_id,
+                                                  Profile.business_id == actor.business_id)
+                            .with_for_update()).scalar_one_or_none()
+        role = db.execute(select(Role).where(Role.id == role_id,
+                                             Role.business_id == actor.business_id)).scalar_one_or_none()
+        if target is None or role is None:
+            raise HTTPException(status_code=404, detail="User or role not found")
+        if target.is_platform_admin:
+            raise HTTPException(status_code=403, detail="Platform identity is protected")
+        if target.status != "active":
+            raise HTTPException(status_code=403, detail="Inactive employee cannot be changed")
+        old_role = db.execute(select(Role).where(Role.id == target.role_id,
+                                                 Role.business_id == actor.business_id)).scalar_one()
+        if not actor_role.is_owner:
+            if target.id == actor.id or old_role.is_owner or role.is_owner:
+                raise HTTPException(status_code=403, detail="Protected user or role")
+            if not role_grants(db, actor.business_id, old_role.id) <= actor_grants:
+                raise HTTPException(status_code=403, detail="Protected user or role")
+            if not role_grants(db, actor.business_id, role.id) <= actor_grants:
+                raise HTTPException(status_code=403, detail="Role exceeds authority")
+        if target.role_id == role.id:
+            return user_response(target, role.name)
+        target.role_id = role.id
+        db.flush()  # DB trigger increments session epoch and guards last owner.
+        audit_admin(db, actor, "user.role_changed", target.id,
+                    {"old_role_id": str(old_role.id), "role_id": str(role.id)})
+        db.commit()
+        return user_response(target, role.name)
+    finally:
+        db.close()
+
+
+def deactivate_user(target_id, actor):
+    db = tenant_session(actor)
+    try:
+        _, actor_role, actor_grants = lock_tenant_and_authorize(db, actor, "users.deactivate")
+        target = db.execute(select(Profile).where(Profile.id == target_id,
+                                                  Profile.business_id == actor.business_id)
+                            .with_for_update()).scalar_one_or_none()
+        if target is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        if target.is_platform_admin:
+            raise HTTPException(status_code=403, detail="Platform identity is protected")
+        role = db.execute(select(Role).where(Role.id == target.role_id,
+                                             Role.business_id == actor.business_id)).scalar_one()
+        if not actor_role.is_owner and (role.is_owner or target.id == actor.id or
+                                       not role_grants(db, actor.business_id, role.id) <= actor_grants):
+            raise HTTPException(status_code=403, detail="Protected user")
+        if target.status != "active":
+            return user_response(target, role.name)
+        target.status = "inactive"
+        db.flush()  # Serializing tenant lock and trigger protect the final owner.
+        audit_admin(db, actor, "user.deactivated", target.id,
+                    {"old_status": "active", "status": "inactive"})
+        db.commit()
+        return user_response(target, role.name)
     finally:
         db.close()
 
@@ -142,7 +215,9 @@ def login_user(user):
 
         db = SessionLocal()
         try:
-            resolve_actor(db, response.user.id)
+            bind_verified_actor(db, UUID(str(response.user.id)))
+            actor = resolve_actor(db, response.user.id)
+            register_app_session(db, response.session.access_token, actor)
         finally:
             db.close()
         return response.session

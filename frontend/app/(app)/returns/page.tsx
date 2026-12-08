@@ -1,7 +1,9 @@
 "use client"
 
+import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
+import { CatalogPager } from "@/components/ui/catalog-pager"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useRef, useState } from "react"
 
 import {
   Card,
@@ -17,7 +19,6 @@ import {
   createReturn,
   getOrder,
   getOrders,
-  getProducts,
   getReturn,
   getReturns,
   formatMoney,
@@ -25,9 +26,6 @@ import {
 } from "@/app/(app)/returns/_lib/return-api"
 import type {
   OrderDetail,
-  OrderSummary,
-  Product,
-  ReturnDetail,
   ReturnFormItem,
   ReturnPayload,
   ReturnSummary,
@@ -47,65 +45,33 @@ export default function ReturnsPage() {
   const [refundMethod, setRefundMethod] = useState<RefundMethod>("cash")
   const [refundReference, setRefundReference] = useState("")
   const [selectedReturnId, setSelectedReturnId] = useState<string | null>(null)
-  const [selectedReturn, setSelectedReturn] = useState<ReturnDetail | null>(
-    null
-  )
+  const detailQuery = useQuery({
+    queryKey: ["returns", "detail", selectedReturnId],
+    queryFn: () => getReturn(selectedReturnId as string),
+    enabled: Boolean(selectedReturnId),
+    staleTime: 60_000,
+  })
   const [loadingOrder, setLoadingOrder] = useState(false)
-  const [loadingReturn, setLoadingReturn] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [detailError, setDetailError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
-  const ordersQuery = useQuery({ queryKey: ["returns", "orders"], queryFn: getOrders })
-  const productsQuery = useQuery({
-    queryKey: ["returns", "products"],
-    queryFn: getProducts,
-  })
-  const returnsQuery = useQuery({ queryKey: ["returns"], queryFn: getReturns })
+  const [orderPage, setOrderPage] = useState(0)
+  const ordersQuery = useQuery({ queryKey: ["returns", "orders", orderPage], queryFn: () => getOrders(orderPage) })
+  const [returnPage, setReturnPage] = useState(0)
+  const returnsQuery = useQuery({ queryKey: ["returns", "page", returnPage], queryFn: () => getReturns(returnPage) })
   const orders = ordersQuery.data ?? []
-  const products = productsQuery.data ?? []
   const returns = returnsQuery.data ?? []
-  const loading = ordersQuery.isLoading || productsQuery.isLoading || returnsQuery.isLoading
+  const loading = ordersQuery.isLoading || returnsQuery.isLoading
   const error =
     (ordersQuery.error instanceof Error ? ordersQuery.error.message : null) ??
-    (productsQuery.error instanceof Error ? productsQuery.error.message : null) ??
     (returnsQuery.error instanceof Error ? returnsQuery.error.message : null)
 
-  const productNameById = useMemo(
-    () => new Map(products.map((product) => [product.id, product.name])),
-    [products]
-  )
 
-  async function loadReturnedQuantities(orderId: string) {
-    const relevantReturns = returns.filter(
-      (returnSummary) => returnSummary.order_id === orderId
-    )
-    const details = await Promise.all(
-      relevantReturns.map((returnSummary) =>
-        queryClient.fetchQuery({
-          queryKey: ["returns", "detail", returnSummary.id],
-          queryFn: () => getReturn(returnSummary.id),
-          staleTime: 60_000,
-        })
-      )
-    )
-    const quantityByItemId = new Map<string, number>()
 
-    for (const detail of details) {
-      for (const item of detail.items) {
-        quantityByItemId.set(
-          item.order_item_id,
-          (quantityByItemId.get(item.order_item_id) ?? 0) +
-            toNumber(item.quantity)
-        )
-      }
-    }
-
-    setReturnedQuantityByOrderItemId(quantityByItemId)
-  }
-
+  const orderRequest = useRef(0)
   async function selectOrder(orderId: string) {
+    const request = ++orderRequest.current
     setSelectedOrderId(orderId)
     setSelectedOrder(null)
     setFormItems([])
@@ -114,6 +80,7 @@ export default function ReturnsPage() {
     setSuccess(null)
 
     if (!orderId) {
+      setLoadingOrder(false)
       return
     }
 
@@ -125,6 +92,7 @@ export default function ReturnsPage() {
         queryFn: () => getOrder(orderId),
         staleTime: 60_000,
       })
+      if (request !== orderRequest.current) return
       setSelectedOrder(order)
       setFormItems(
         order.items.map((item) => ({
@@ -133,13 +101,14 @@ export default function ReturnsPage() {
           quantity: "",
         }))
       )
-      await loadReturnedQuantities(orderId)
+      setReturnedQuantityByOrderItemId(new Map(order.items.map(item => [item.id, toNumber(item.returned_quantity)])))
     } catch (err) {
+      if (request !== orderRequest.current) return
       setFormError(
         err instanceof Error ? err.message : "Unable to load order detail."
       )
     } finally {
-      setLoadingOrder(false)
+      if (request === orderRequest.current) setLoadingOrder(false)
     }
   }
 
@@ -185,22 +154,17 @@ export default function ReturnsPage() {
 
     for (const item of selectedItems) {
       const orderItem = orderItemById.get(item.order_item_id)
-      const requestedQuantity = Number(item.quantity)
-      const purchasedQuantity = toNumber(orderItem?.quantity ?? 0)
+      const requestedQuantity = stockThousandths(item.quantity)
+      const purchasedQuantity = stockThousandths(orderItem?.quantity ?? 0) ?? 0
       const alreadyReturned =
         returnedQuantityByOrderItemId.get(item.order_item_id) ?? 0
       const remainingQuantity = Math.max(
-        purchasedQuantity - alreadyReturned,
+        purchasedQuantity - (stockThousandths(alreadyReturned) ?? 0),
         0
       )
 
-      if (!orderItem || Number.isNaN(requestedQuantity)) {
-        setFormError("Return quantity is invalid.")
-        return null
-      }
-
-      if (requestedQuantity <= 0) {
-        setFormError("Return quantity must be greater than 0.")
+      if (!orderItem || requestedQuantity === null) {
+        setFormError(quantityMessage)
         return null
       }
 
@@ -240,11 +204,7 @@ export default function ReturnsPage() {
 
     try {
       const createdReturn = await createReturn(payload)
-      const createdReturnDetail = await queryClient.fetchQuery({
-        queryKey: ["returns", "detail", createdReturn.id],
-        queryFn: () => getReturn(createdReturn.id),
-      })
-
+      orderRequest.current++
       setSelectedOrderId("")
       setSelectedOrder(null)
       setFormItems([])
@@ -254,14 +214,13 @@ export default function ReturnsPage() {
       setRefundMethod("cash")
       setRefundReference("")
       setSelectedReturnId(createdReturn.id)
-      setSelectedReturn(createdReturnDetail)
       setSuccess(
         `Return completed. Refund amount: ${formatMoney(
           createdReturn.total_refund_amount
         )}`
       )
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["returns"] }),
+        queryClient.invalidateQueries({ queryKey: ["returns", "page"] }),
         queryClient.invalidateQueries({ queryKey: ["returns", "orders"] }),
         queryClient.invalidateQueries({ queryKey: ["orders"] }),
         queryClient.invalidateQueries({ queryKey: ["inventory"] }),
@@ -277,26 +236,8 @@ export default function ReturnsPage() {
     }
   }
 
-  async function selectReturn(returnSummary: ReturnSummary) {
+  function selectReturn(returnSummary: ReturnSummary) {
     setSelectedReturnId(returnSummary.id)
-    setSelectedReturn(null)
-    setLoadingReturn(true)
-    setDetailError(null)
-
-    try {
-      const detail = await queryClient.fetchQuery({
-        queryKey: ["returns", "detail", returnSummary.id],
-        queryFn: () => getReturn(returnSummary.id),
-        staleTime: 60_000,
-      })
-      setSelectedReturn(detail)
-    } catch (err) {
-      setDetailError(
-        err instanceof Error ? err.message : "Unable to load return detail."
-      )
-    } finally {
-      setLoadingReturn(false)
-    }
   }
 
   return (
@@ -333,10 +274,10 @@ export default function ReturnsPage() {
               {formError}
             </div>
           ) : null}
-          <ReturnCreatePanel
+          <CatalogPager page={orderPage} count={orders.length} onPage={setOrderPage} />
+            <ReturnCreatePanel
             orders={orders}
             order={selectedOrder}
-            productNameById={productNameById}
             selectedOrderId={selectedOrderId}
             formItems={formItems}
             returnedQuantityByOrderItemId={returnedQuantityByOrderItemId}
@@ -367,6 +308,7 @@ export default function ReturnsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <CatalogPager page={returnPage} count={returns.length} onPage={setReturnPage} />
             <ReturnsHistoryTable
               returns={returns}
               selectedReturnId={selectedReturnId}
@@ -385,10 +327,9 @@ export default function ReturnsPage() {
           </CardHeader>
           <CardContent>
             <ReturnDetailPanel
-              returnDetail={selectedReturn}
-              productNameById={productNameById}
-              loading={loadingReturn}
-              error={detailError}
+              returnDetail={detailQuery.data ?? null}
+              loading={detailQuery.isLoading}
+              error={detailQuery.error?.message ?? null}
             />
           </CardContent>
         </Card>

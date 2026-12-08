@@ -1,64 +1,42 @@
 "use client"
 
-import { Search } from "lucide-react"
-
+import { useEffect, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { getProducts } from "@/app/(app)/products/_lib/product-api"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Product } from "@/app/(app)/inventory/_lib/inventory-types"
 
-type ProductSelectorProps = {
-  products: Product[]
-  productSearch: string
-  selectedProductId: string
-  onProductSearchChange: (value: string) => void
-  onProductChange: (value: string) => void
-}
+export type Option = { id: string; name: string; sku: string }
 
-export function ProductSelector({
-  products,
-  productSearch,
-  selectedProductId,
-  onProductSearchChange,
-  onProductChange,
-}: ProductSelectorProps) {
-  const filteredProducts = products.filter((product) => {
-    const query = productSearch.trim().toLowerCase()
-
-    if (!query) {
-      return true
-    }
-
-    return (
-      product.name.toLowerCase().includes(query) ||
-      product.sku.toLowerCase().includes(query)
-    )
-  })
-
-  return (
-    <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_minmax(260px,420px)]">
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-2.5 top-2 size-4 text-muted-foreground"
-          aria-hidden="true"
-        />
-        <Input
-          className="pl-8"
-          placeholder="Search products by name or SKU"
-          value={productSearch}
-          onChange={(event) => onProductSearchChange(event.target.value)}
-        />
-      </div>
-      <select
-        className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        value={selectedProductId}
-        onChange={(event) => onProductChange(event.target.value)}
-      >
-        <option value="">Select product</option>
-        {filteredProducts.map((product) => (
-          <option key={product.id} value={product.id}>
-            {product.name} ({product.sku})
-          </option>
-        ))}
-      </select>
+export function ProductSelector({ selected, onChange, status = "all", required = false }: {
+  selected: Option | null
+  onChange: (product: Option | null) => void
+  status?: string
+  required?: boolean
+}) {
+  const [search, setSearch] = useState("")
+  const [term, setTerm] = useState("")
+  const [page, setPage] = useState(0)
+  useEffect(() => {
+    const timer = setTimeout(() => { setTerm(search.trim()); setPage(0) }, 200)
+    return () => clearTimeout(timer)
+  }, [search])
+  const filters = { page, search: term, categoryId: "all", status }
+  const query = useQuery({ queryKey: ["products", filters], queryFn: () => getProducts(filters) })
+  const rows = term === search.trim() ? query.data ?? [] : []
+  const options = selected && !rows.some(row => row.id === selected.id) ? [selected, ...rows] : rows
+  return <div className="space-y-2">
+    <Input aria-label="Search products" placeholder="Name, SKU or exact barcode" value={search} onChange={e => setSearch(e.target.value)} />
+    <select className="w-full rounded-md border bg-card p-2" required={required} aria-label="Select product"
+      value={selected?.id ?? ""} onChange={e => onChange(options.find(row => row.id === e.target.value) ?? null)}>
+      <option value="">Select product</option>
+      {options.map(row => <option key={row.id} value={row.id}>{row.name} ({row.sku})</option>)}
+    </select>
+    <div className="flex items-center gap-2">
+      <Button type="button" variant="outline" size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
+      <span>Page {page + 1}</span>
+      <Button type="button" variant="outline" size="sm" disabled={rows.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
     </div>
-  )
+    {query.isError && <p role="alert">Unable to load products.</p>}
+  </div>
 }

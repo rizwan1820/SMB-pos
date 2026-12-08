@@ -1,4 +1,6 @@
 "use client"
+
+import { CatalogPager } from "@/components/ui/catalog-pager"
 import { sessionFetch } from "@/components/session-cache"
 
 import { useQuery } from "@tanstack/react-query"
@@ -40,11 +42,12 @@ function apiUrl(endpoint: string) {
 }
 
 async function getInvoices(filters: {
+  page: number
   search: string
   startDate: string
   endDate: string
 }) {
-  const params = new URLSearchParams()
+  const params = new URLSearchParams({ limit: "25", offset: String(filters.page * 25) })
 
   if (filters.search.trim()) {
     params.set("search", filters.search.trim())
@@ -97,6 +100,7 @@ function titleCase(value: string | null) {
 }
 
 export default function InvoicesPage() {
+  const [page, setPage] = useState(0)
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [startDate, setStartDate] = useState("")
@@ -104,6 +108,7 @@ export default function InvoicesPage() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
+      setPage(0)
       setDebouncedSearch(search)
     }, 250)
 
@@ -111,8 +116,8 @@ export default function InvoicesPage() {
   }, [search])
 
   const invoicesQuery = useQuery({
-    queryKey: ["invoices", { search: debouncedSearch, startDate, endDate }],
-    queryFn: () => getInvoices({ search: debouncedSearch, startDate, endDate }),
+    queryKey: ["invoices", { search: debouncedSearch, startDate, endDate, page }],
+    queryFn: () => getInvoices({ search: debouncedSearch, startDate, endDate, page }),
   })
   const settingsQuery = useQuery({
     queryKey: ["business-settings"],
@@ -124,6 +129,7 @@ export default function InvoicesPage() {
     invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null
 
   function clearFilters() {
+    setPage(0)
     setSearch("")
     setStartDate("")
     setEndDate("")
@@ -170,7 +176,7 @@ export default function InvoicesPage() {
                 id="invoice-start-date"
                 type="date"
                 value={startDate}
-                onChange={(event) => setStartDate(event.target.value)}
+                onChange={(event) => { setPage(0); setStartDate(event.target.value) }}
               />
             </div>
 
@@ -180,7 +186,7 @@ export default function InvoicesPage() {
                 id="invoice-end-date"
                 type="date"
                 value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
+                onChange={(event) => { setPage(0); setEndDate(event.target.value) }}
               />
             </div>
 
@@ -201,6 +207,7 @@ export default function InvoicesPage() {
             </div>
           ) : null}
 
+          <CatalogPager page={page} count={invoices.length} onPage={setPage} />
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[820px] text-sm">
               <thead className="bg-muted/60 text-left">

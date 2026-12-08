@@ -52,13 +52,13 @@ export function getDashboardReport(rangeState: DateRangeState) {
   )
 }
 
-export function getSalesReport(rangeState: DateRangeState) {
-  return fetchJson<SalesReport>(`/reports/sales?${reportQuery(rangeState)}`)
+export function getSalesReport(rangeState: DateRangeState, page: number) {
+  return fetchJson<SalesReport>(`/reports/sales?${reportQuery(rangeState)}&limit=25&offset=${page * 25}`)
 }
 
-export function getProductsReport(rangeState: DateRangeState) {
+export function getProductsReport(rangeState: DateRangeState, page = 0) {
   return fetchJson<ProductsReport>(
-    `/reports/products?${reportQuery(rangeState)}`
+    `/reports/products?${reportQuery(rangeState)}&limit=25&offset=${page * 25}`
   )
 }
 
@@ -72,8 +72,8 @@ export function getReturnsReport(rangeState: DateRangeState) {
   return fetchJson<ReturnsReport>(`/reports/returns?${reportQuery(rangeState)}`)
 }
 
-export function getInventoryReport() {
-  return fetchJson<InventoryReport>("/reports/inventory")
+export function getInventoryReport(page: number) {
+  return fetchJson<InventoryReport>(`/reports/inventory?limit=25&offset=${page * 25}`)
 }
 
 export function formatMoney(value: MoneyValue) {

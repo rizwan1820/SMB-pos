@@ -1,12 +1,17 @@
 
 import os
 
-from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token
+from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token, get_tenant_read
 from app.auth.session_revocation import revoke_request_session
+from app.auth.permissions import require_permission
+from app.auth.admin_policy import ADMIN_PERMISSIONS, role_grants
 from app.schemas.user import UserCreate
 from app.schemas.user import UserLogin
-from app.services import user_service
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Response
+from app.schemas.user import UserRoleUpdate
+from app.schemas.user import EmployeeInvite, EmployeeInviteActivation, EmployeeInviteCompletion
+from app.services import invitation_service, user_service
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
+from uuid import UUID
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 IS_PRODUCTION = ENVIRONMENT == "production"
@@ -24,8 +29,51 @@ def create_user(
 
 
 @router.get("/users")
-def get_users(current_user=Depends(get_current_user)):
-    return user_service.get_users(current_user)
+def get_users(verified=Depends(require_permission("users.read")),
+              limit: int = Query(default=50, ge=1, le=100),
+              offset: int = Query(default=0, ge=0)):
+    current_user, db = verified
+    return user_service.get_users_in_transaction(db, current_user, limit, offset)
+
+
+@router.get("/users/seats")
+def get_employee_seats(verified=Depends(require_permission("users.read"))):
+    current_user, db = verified
+    return invitation_service.seat_summary_in_transaction(db, current_user)
+
+
+@router.post("/users/invitations", status_code=202)
+def invite_employee(payload: EmployeeInvite, current_user=Depends(get_current_user)):
+    return invitation_service.invite_employee(payload, current_user)
+
+
+@router.post("/users/invitations/{invitation_id}/reconcile")
+def reconcile_employee_invitation(invitation_id: UUID,
+                                  current_user=Depends(get_current_user)):
+    return invitation_service.reconcile_invitation(invitation_id, current_user)
+
+
+@router.post("/users/invitations/activate")
+def activate_employee_invitation(payload: EmployeeInviteActivation):
+    # The provider-verified invitee has no active local profile yet.
+    return invitation_service.activate_invitation(payload)
+
+
+@router.post("/users/invitations/complete")
+def complete_employee_invitation(payload: EmployeeInviteCompletion):
+    # Prove an uncertain password update by provider login; never repeat it.
+    return invitation_service.complete_activation(payload)
+
+
+@router.patch("/users/{user_id}/role")
+def assign_user_role(user_id: UUID, payload: UserRoleUpdate,
+                     current_user=Depends(get_current_user)):
+    return user_service.assign_role(user_id, payload.role_id, current_user)
+
+
+@router.post("/users/{user_id}/deactivate")
+def deactivate_user(user_id: UUID, current_user=Depends(get_current_user)):
+    return user_service.deactivate_user(user_id, current_user)
 
 @router.post("/login")
 def login(user: UserLogin, response: Response):
@@ -56,6 +104,14 @@ def login(user: UserLogin, response: Response):
 @router.get("/me")
 def get_me(current_user = Depends(get_authenticated_actor)):
     return user_service.current_user_response(current_user)
+
+
+@router.get("/me/permissions")
+def get_my_permissions(verified=Depends(get_tenant_read, scope="function")):
+    current_user, db = verified
+    return {"permissions": sorted(role_grants(db, current_user.business_id,
+                                              current_user.role_id) & ADMIN_PERMISSIONS)}
+
 
 @router.post("/logout")
 def logout(

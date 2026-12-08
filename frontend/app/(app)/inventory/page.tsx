@@ -1,8 +1,9 @@
 "use client"
 
+import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Link from "next/link"
-import { FormEvent, useMemo, useState } from "react"
+import { FormEvent, useState } from "react"
 import { Boxes, ClipboardList, PackageCheck, Truck } from "lucide-react"
 
 import {
@@ -15,42 +16,37 @@ import {
 import { InventoryActionForm } from "@/app/(app)/inventory/_components/inventory-action-form"
 import { LowStockList } from "@/app/(app)/inventory/_components/low-stock-list"
 import { MovementHistoryTable } from "@/app/(app)/inventory/_components/movement-history-table"
-import { ProductSelector } from "@/app/(app)/inventory/_components/product-selector"
+import { ProductSelector, type Option } from "@/app/(app)/inventory/_components/product-selector"
 import {
   createInventoryMovement,
   formatQuantity,
   getLowStockProducts,
   getProductMovements,
-  getProducts,
   getProductStock,
 } from "@/app/(app)/inventory/_lib/inventory-api"
 import {
   emptyInventoryForm,
   InventoryAction,
   InventoryFormState,
-  InventoryMovement,
-  LowStockProduct,
-  Product,
-  StockSummary,
 } from "@/app/(app)/inventory/_lib/inventory-types"
+
+import { CatalogPager } from "@/components/ui/catalog-pager"
 
 export default function InventoryPage() {
   const queryClient = useQueryClient()
   const [selectedProductId, setSelectedProductId] = useState("")
-  const [productSearch, setProductSearch] = useState("")
+  const [movementPage, setMovementPage] = useState(0)
+  const [lowPage, setLowPage] = useState(0)
+  const [picked, setPicked] = useState<Option | null>(null)
   const [action, setAction] = useState<InventoryAction>("receive")
   const [form, setForm] = useState<InventoryFormState>(emptyInventoryForm)
   const [saving, setSaving] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
-  const productsQuery = useQuery({
-    queryKey: ["inventory", "products"],
-    queryFn: getProducts,
-  })
   const lowStockQuery = useQuery({
-    queryKey: ["inventory", "low-stock"],
-    queryFn: getLowStockProducts,
+    queryKey: ["inventory", "low-stock", lowPage],
+    queryFn: () => getLowStockProducts(lowPage),
   })
   const stockQuery = useQuery({
     queryKey: ["inventory", "stock", selectedProductId],
@@ -58,12 +54,11 @@ export default function InventoryPage() {
     enabled: Boolean(selectedProductId),
   })
   const movementsQuery = useQuery({
-    queryKey: ["inventory", "movements", selectedProductId],
-    queryFn: () => getProductMovements(selectedProductId),
+    queryKey: ["inventory", "movements", selectedProductId, movementPage],
+    queryFn: () => getProductMovements(selectedProductId, movementPage),
     enabled: Boolean(selectedProductId),
   })
 
-  const products = productsQuery.data ?? []
   const lowStockProducts = lowStockQuery.data ?? []
   const stock = stockQuery.data ?? null
   const movements = movementsQuery.data ?? []
@@ -72,14 +67,10 @@ export default function InventoryPage() {
     (stockQuery.isLoading || movementsQuery.isLoading)
   const error =
     actionError ??
-    (productsQuery.error instanceof Error ? productsQuery.error.message : null) ??
     (lowStockQuery.error instanceof Error ? lowStockQuery.error.message : null) ??
     (stockQuery.error instanceof Error ? stockQuery.error.message : null) ??
     (movementsQuery.error instanceof Error ? movementsQuery.error.message : null)
-  const selectedProduct = useMemo(
-    () => products.find((product) => product.id === selectedProductId) ?? null,
-    [products, selectedProductId]
-  )
+  const selectedProduct = picked?.id === selectedProductId ? picked : lowStockProducts.find(row => row.id === selectedProductId) ?? null
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -93,8 +84,8 @@ export default function InventoryPage() {
       return
     }
 
-    if (Number(form.quantity) <= 0) {
-      setFormError("Quantity must be greater than 0.")
+    if (stockThousandths(form.quantity) === null) {
+      setFormError(quantityMessage)
       return
     }
 
@@ -141,7 +132,7 @@ export default function InventoryPage() {
         </div>
         <Link
           href="/inventory/receipts"
-          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/80"
+          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-2.5 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
         >
           <Truck aria-hidden="true" className="size-4" />
           Stock Receipts
@@ -165,11 +156,8 @@ export default function InventoryPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <ProductSelector
-                products={products}
-                productSearch={productSearch}
-                selectedProductId={selectedProductId}
-                onProductSearchChange={setProductSearch}
-                onProductChange={setSelectedProductId}
+                selected={selectedProduct}
+                onChange={product => { setMovementPage(0); setPicked(product); setSelectedProductId(product?.id ?? "") }}
               />
 
               <div className="grid gap-3 sm:grid-cols-3">
@@ -201,7 +189,7 @@ export default function InventoryPage() {
                 <div className="rounded-lg border p-4">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <ClipboardList className="size-4" aria-hidden="true" />
-                    Movements
+                    Movements on this page
                   </div>
                   <p className="mt-3 text-3xl font-semibold tabular-nums">
                     {loadingProduct ? "..." : movements.length}
@@ -245,6 +233,7 @@ export default function InventoryPage() {
                 loading={loadingProduct}
                 hasSelectedProduct={Boolean(selectedProductId)}
               />
+              {selectedProductId && <CatalogPager page={movementPage} count={movements.length} onPage={setMovementPage} />}
             </CardContent>
           </Card>
         </div>
@@ -260,8 +249,9 @@ export default function InventoryPage() {
             <LowStockList
               products={lowStockProducts}
               loading={lowStockQuery.isLoading}
-              onSelectProduct={setSelectedProductId}
+              onSelectProduct={id => { setMovementPage(0); setPicked(null); setSelectedProductId(id) }}
             />
+            <CatalogPager page={lowPage} count={lowStockProducts.length} onPage={setLowPage} />
           </CardContent>
         </Card>
       </div>

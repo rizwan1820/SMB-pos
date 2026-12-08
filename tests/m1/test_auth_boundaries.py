@@ -28,7 +28,9 @@ class AuthBoundaryTests(unittest.TestCase):
             try:
                 app.dependency_overrides[dependencies.get_authenticated_actor] = lambda: SimpleNamespace(
                     id=uuid4(), is_platform_admin=True)
-                self.assertEqual(client.get("/users").status_code, 403)
+                with patch.object(dependencies, "authenticated_read") as verified:
+                    verified.return_value.__enter__.return_value = (SimpleNamespace(is_platform_admin=True), Mock())
+                    self.assertEqual(client.get("/users", headers={"Authorization": "Bearer synthetic"}).status_code, 403)
                 app.dependency_overrides[dependencies.get_authenticated_actor] = lambda: SimpleNamespace(
                     id=uuid4(), is_platform_admin=False)
                 self.assertEqual(client.get("/businesses").status_code, 403)
@@ -49,6 +51,8 @@ class AuthBoundaryTests(unittest.TestCase):
 
     def test_verified_provider_identity_resolves_actor(self):
         identity = uuid4()
+        session_id = uuid4()
+        token = synthetic_token(str(session_id))
         actor = SimpleNamespace(id=identity, business_id=uuid4(), is_platform_admin=False)
         db = Mock()
         with patch.object(dependencies, "is_revoked", return_value=False), \
@@ -56,9 +60,9 @@ class AuthBoundaryTests(unittest.TestCase):
              patch.object(dependencies, "SessionLocal", return_value=db), \
              patch.object(dependencies, "resolve_actor", return_value=actor) as resolve:
             provider.return_value.auth.get_user.return_value.user.id = identity
-            self.assertIs(dependencies.get_authenticated_actor("verified-token"), actor)
-            provider.return_value.auth.get_user.assert_called_once_with("verified-token")
-            resolve.assert_called_once_with(db, identity)
+            self.assertIs(dependencies.get_authenticated_actor(token), actor)
+            provider.return_value.auth.get_user.assert_called_once_with(token)
+            resolve.assert_called_once_with(db, identity, session_id=session_id)
             db.close.assert_called_once()
 
     def test_provider_failure_denies_identity_without_database_actor_lookup(self):

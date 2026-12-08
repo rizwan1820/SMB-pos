@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { AppSidebar } from "@/components/ui/app-sidebar"
 import { AppHeader } from "@/components/ui/app-header"
 import { QueryProvider } from "@/components/query-provider"
+import { WorkspaceIdentity } from "@/components/workspace-identity"
 import {
   actorScope,
   isSessionChangeStorageEvent,
@@ -30,14 +31,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const actorRef = useRef<AppUser | null>(null)
   const [user, setUser] = useState<AppUser | null>(null)
   const [scope, setScope] = useState<string | null>(null)
-  const [revalidating, setRevalidating] = useState(false)
 
   const clearSession = useCallback(() => {
     requestGeneration.current++
     actorRef.current = null
     setUser(null)
     setScope(null)
-    setRevalidating(false)
     void retireCache(rootCache)
   }, [rootCache])
 
@@ -45,7 +44,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     let active = true
     let inFlight: { request: number; controller: AbortController } | null = null
     const requestRef = requestGeneration
-    const verify = async (hideCurrent: boolean) => {
+    const verify = async () => {
       if (isSessionTransitionActive()) {
         inFlight?.controller.abort()
         inFlight = null
@@ -54,7 +53,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
       // Focus/visibility/timer bursts share only an in-flight check from this
       // generation. A session signal always retires it before starting another.
-      if (hideCurrent) setRevalidating(true)
       if (inFlight?.request === requestGeneration.current) return
       const request = ++requestGeneration.current
       const controller = new AbortController()
@@ -83,12 +81,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           await retireCache(rootCache)
         }
         if (!active || request !== requestGeneration.current) return
+        const nameChanged = actorRef.current?.name !== actor.name
         actorRef.current = actor
-        setUser(actor)
+        if (changedActor || nameChanged) setUser(actor)
         if (changedActor) {
           setScope(`${verifiedScope}:${request}`)
         }
-        setRevalidating(false)
       } catch {
         if (active && request === requestGeneration.current) {
           clearSession()
@@ -98,15 +96,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (inFlight?.request === request) inFlight = null
       }
     }
-    void verify(true)
+    void verify()
     const recheck = () => {
-      if (document.visibilityState === "visible") void verify(true)
+      if (document.visibilityState === "visible") void verify()
     }
     const sessionInvalidated = () => {
       inFlight?.controller.abort()
       inFlight = null
       clearSession()
-      if (!isSessionTransitionActive()) void verify(true)
+      if (!isSessionTransitionActive()) void verify()
     }
     const storageChanged = (event: StorageEvent) => {
       if (isSessionChangeStorageEvent(event)) {
@@ -114,7 +112,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       }
     }
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void verify(false)
+      if (document.visibilityState === "visible") void verify()
     }, 30_000)
     window.addEventListener("focus", recheck)
     document.addEventListener("visibilitychange", recheck)
@@ -145,17 +143,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (user.is_platform_admin !== pathname.startsWith("/admin/")) return <p>Redirecting...</p>
 
   return (
-    <>
-      {revalidating && <p>Verifying session...</p>}
-      <div hidden={revalidating} inert={revalidating} className={revalidating ? "hidden" : "flex min-h-screen"}>
-        <AppSidebar isPlatformAdmin={user.is_platform_admin} />
-        <div className="flex flex-1 flex-col">
-          <AppHeader userName={user.name} onLogout={clearSession} />
-          <main className="flex-1 bg-muted/30 p-6">
+    <div className="flex min-h-screen">
+      <AppSidebar isPlatformAdmin={user.is_platform_admin} />
+      <div className="flex flex-1 flex-col">
+        <AppHeader userName={user.name} onLogout={clearSession} />
+        <main className="flex-1 bg-background p-6">
+          <WorkspaceIdentity.Provider value={user}>
             <QueryProvider key={scope}>{children}</QueryProvider>
-          </main>
-        </div>
+          </WorkspaceIdentity.Provider>
+        </main>
       </div>
-    </>
+    </div>
   )
 }

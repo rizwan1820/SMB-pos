@@ -122,7 +122,7 @@ def main():
             for stage in stages:
                 checkpoint = snapshot()
                 def fail(conn, cursor, statement, parameters, context, many):
-                    first_line = statement.lower().strip().replace("public.", "")
+                    first_line = " ".join(statement.lower().split()).replace("public.", "")
                     if first_line.startswith(f"insert into {stage} ") or first_line.startswith(f"insert into {stage}("):
                         raise InjectedFailure(stage)
                 event.listen(engine, "after_cursor_execute", fail)

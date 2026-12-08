@@ -14,6 +14,60 @@ from tests.m1 import m1_3_runner_invitations as invitations
 
 
 HEAD = "f160718293a4"
+PERFORMANCE_HEAD = "f2718293a4b5"
+
+
+def verify_performance_indexes():
+    expected = {
+        "ix_inventory_movements_business_product_cover":
+            ("inventory_movements", "(business_id, product_id) INCLUDE (quantity)"),
+        "ix_orders_business_created_at":
+            ("orders", "(business_id, created_at DESC) INCLUDE (id)"),
+    }
+
+    def migrate(action, revision):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", action, revision],
+            cwd=m0.ROOT,
+            env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"},
+            check=True, timeout=180,
+        )
+        if m0.revision("m0_upgrade") != revision:
+            raise RunnerGuardError("Unexpected performance migration revision")
+
+    def check_indexes(present):
+        with psycopg.connect(runner_url("m0_upgrade")) as conn:
+            for name, (table, definition) in expected.items():
+                rows = conn.execute("""
+                    SELECT i.indisvalid, i.indisready,
+                           t.relname, pg_get_indexdef(i.indexrelid)
+                    FROM pg_index i
+                    JOIN pg_class c ON c.oid = i.indexrelid
+                    JOIN pg_class t ON t.oid = i.indrelid
+                    JOIN pg_namespace n ON n.oid = c.relnamespace
+                    WHERE n.nspname = 'public' AND c.relname = %s
+                """, (name,)).fetchall()
+
+                if not present:
+                    if rows:
+                        raise RunnerGuardError("Index downgrade failed")
+                elif (
+                    len(rows) != 1
+                    or rows[0][:3] != (True, True, table)
+                    or definition not in rows[0][3]
+                ):
+                    raise RunnerGuardError("Invalid performance index")
+
+    migrate("upgrade", PERFORMANCE_HEAD)
+    check_indexes(True)
+
+    migrate("downgrade", HEAD)
+    check_indexes(False)
+
+    migrate("upgrade", PERFORMANCE_HEAD)
+    check_indexes(True)
+
+    print("PASS: Performance index upgrade, downgrade and re-upgrade")
 
 
 def main():
@@ -74,6 +128,7 @@ def main():
                         raise RunnerGuardError("Initial checkout permission scope mismatch")
         subprocess.run([sys.executable, "-m", "tests.m1.m2_runner_financial"], cwd=m0.ROOT,
                        env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"}, check=True, timeout=300)
+    verify_performance_indexes()
     print(f"PASS M2 {mode} migration")
 
 

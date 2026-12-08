@@ -13,6 +13,12 @@ class InventoryMovement(Base):
     __tablename__ = "inventory_movements"
     __table_args__ = (
         Index(
+            "ix_inventory_movements_business_product_cover",
+            "business_id",
+            "product_id",
+            postgresql_include=["quantity"],
+        ),
+        Index(
             "ix_inventory_movements_business_product",
             "business_id",
             "product_id",

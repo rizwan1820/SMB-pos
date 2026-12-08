@@ -1,10 +1,8 @@
 import { sessionFetch } from "@/components/session-cache"
 import type {
-  ProductOption,
   StockReceiptDetail,
   StockReceiptFormState,
   StockReceiptListItem,
-  SupplierOption,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-types"
 
 function apiUrl(endpoint: string) {
@@ -85,20 +83,10 @@ export function formatDateTime(value: string) {
   }).format(date)
 }
 
-export async function getReceiptSuppliers() {
-  const suppliers = await fetchJson<SupplierOption[]>("/suppliers")
 
-  return suppliers.filter((supplier) => supplier.status === "active")
-}
 
-export async function getReceiptProducts() {
-  const products = await fetchJson<ProductOption[]>("/products")
-
-  return products.filter((product) => product.status === "active")
-}
-
-export async function getStockReceipts() {
-  return fetchJson<StockReceiptListItem[]>("/inventory/receipts")
+export async function getStockReceipts(page: number) {
+  return fetchJson<StockReceiptListItem[]>(`/inventory/receipts?limit=25&offset=${page * 25}`)
 }
 
 export async function getStockReceipt(receiptId: string) {

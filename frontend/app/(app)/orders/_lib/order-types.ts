@@ -1,5 +1,6 @@
 export type OrderSummary = {
   id: string
+  customer_name?: string | null
   customer_id: string | null
   subtotal: string | number
   discount_amount: string | number
@@ -20,6 +21,7 @@ export type OrderInvoice = {
 export type OrderItem = {
   id: string
   product_id: string
+  product_name?: string | null
   quantity: string | number
   unit_price: string | number
   discount_amount: string | number

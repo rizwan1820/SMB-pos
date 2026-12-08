@@ -1,4 +1,4 @@
-from contextlib import closing
+from contextlib import closing, contextmanager
 from uuid import UUID
 
 from fastapi import Cookie, Depends, HTTPException, Request
@@ -32,7 +32,8 @@ def get_optional_session_token(
     return access_token
 
 
-def get_authenticated_actor(token: str = Depends(get_session_token)):
+@contextmanager
+def authenticated_read(token: str):
     if is_revoked(token):
         raise HTTPException(status_code=401, detail="Session revoked")
 
@@ -59,10 +60,21 @@ def get_authenticated_actor(token: str = Depends(get_session_token)):
     try:
         bind_verified_actor(db, UUID(str(user_id)))
         actor = resolve_actor(db, user_id, session_id=verified_session_id(token))
-        return actor
+        yield actor, db
 
     finally:
         db.close()
+
+
+def get_authenticated_actor(token: str = Depends(get_session_token)):
+    with authenticated_read(token) as (actor, _):
+        return actor
+
+
+def get_tenant_read(token: str = Depends(get_session_token)):
+    with authenticated_read(token) as (actor, db):
+        get_current_user(actor)
+        yield actor, db
 
 
 def get_current_user(current_user=Depends(get_authenticated_actor)):

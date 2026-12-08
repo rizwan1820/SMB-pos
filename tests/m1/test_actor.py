@@ -90,10 +90,11 @@ class ActorTests(unittest.TestCase):
                 selects.append(statement)
         event.listen(self.engine, "before_cursor_execute", count)
         self.resolve()
-        self.assertEqual(len(selects), 3)
+        self.assertEqual(len(selects), 2)
         self.assertIn("FROM profiles", selects[0])
-        self.assertIn("set_config('app.business_id'", selects[1])
-        self.assertIn("FROM businesses JOIN roles", selects[2])
+        self.assertIn("set_config(", selects[0])
+        self.assertIn("CAST(profiles.business_id", selects[0])
+        self.assertIn("FROM businesses JOIN roles", selects[1])
 
     def test_authenticated_resolution_checks_session_epoch_in_business_query(self):
         session_id = uuid4()
@@ -107,7 +108,7 @@ class ActorTests(unittest.TestCase):
                      lambda conn, cursor, sql, params, context, many: statements.append(sql))
         with Session(self.engine) as db:
             self.assertEqual(resolve_actor(db, self.user_id, session_id=session_id).id, self.user_id)
-        self.assertEqual(len([sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]), 3)
+        self.assertEqual(len([sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]), 2)
         with Session(self.engine) as db:
             with self.assertRaises(HTTPException) as missing:
                 resolve_actor(db, self.user_id, session_id=uuid4())

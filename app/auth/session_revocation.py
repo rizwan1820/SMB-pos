@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import text
-from sqlalchemy import select
+from sqlalchemy import insert, literal, select
 from uuid import UUID
 
 from app.database.connection import SessionLocal
@@ -55,11 +55,16 @@ def verified_session_id(token: str) -> UUID:
 
 
 def register_app_session(db, token: str, actor) -> None:
-    profile = db.get(Profile, actor.id)
-    if profile is None or profile.status != "active":
+    session_id = verified_session_id(token)
+    registration = insert(AppSession).from_select(
+        ["session_id", "business_id", "profile_id", "epoch"],
+        select(literal(session_id, type_=AppSession.session_id.type), Profile.business_id,
+               Profile.id, Profile.session_epoch).where(
+            Profile.id == actor.id, Profile.business_id == actor.business_id,
+            Profile.role_id == actor.role_id, Profile.status == "active"),
+    ).returning(AppSession.session_id)
+    if db.execute(registration).scalar_one_or_none() is None:
         raise HTTPException(status_code=403, detail="Account unavailable")
-    db.add(AppSession(session_id=verified_session_id(token), business_id=actor.business_id,
-                      profile_id=actor.id, epoch=profile.session_epoch))
     db.commit()
 
 

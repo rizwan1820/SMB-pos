@@ -57,8 +57,8 @@ function customerPayload(form: CustomerFormState) {
   }
 }
 
-export async function getCustomers(search: string) {
-  const params = new URLSearchParams()
+export async function getCustomers(search: string, page: number, activeOnly = false) {
+  const params = new URLSearchParams({ limit: "25", offset: String(page * 25), active_only: String(activeOnly) })
 
   if (search.trim()) {
     params.set("search", search.trim())
@@ -91,6 +91,6 @@ export async function archiveCustomer(customerId: string) {
   })
 }
 
-export async function getCustomerProfile(customerId: string) {
-  return fetchJson<CustomerProfile>(`/customers/${customerId}/profile`)
+export async function getCustomerProfile(customerId: string, orderPage = 0, returnPage = 0) {
+  return fetchJson<CustomerProfile>(`/customers/${customerId}/profile?limit=25&order_offset=${orderPage * 25}&return_offset=${returnPage * 25}`)
 }

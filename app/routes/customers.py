@@ -23,11 +23,15 @@ def create_customer(
 
 @router.get("/customers")
 def get_customers(
+    active_only: bool = False,
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     search: str | None = Query(default=None),
     current_user=Depends(get_current_user)
 ):
     return customer_service.get_customers_for_business(
         current_user,
+        limit=limit, offset=offset, active_only=active_only,
         search=search
     )
 
@@ -46,11 +50,14 @@ def get_customer(
 @router.get("/customers/{customer_id}/profile")
 def get_customer_profile(
     customer_id: UUID,
+    limit: int = Query(25, ge=1, le=100),
+    order_offset: int = Query(0, ge=0),
+    return_offset: int = Query(0, ge=0),
     current_user=Depends(get_current_user)
 ):
     return customer_service.get_customer_profile(
         customer_id,
-        current_user
+        current_user, limit, order_offset, return_offset
     )
 
 

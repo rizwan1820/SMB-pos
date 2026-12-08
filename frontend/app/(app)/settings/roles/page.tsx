@@ -1,18 +1,18 @@
 "use client"
 
-import Link from "next/link"
 import { FormEvent, useEffect, useState } from "react"
 import { sessionFetch } from "@/components/session-cache"
-import { Button } from "@/components/ui/button"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
+import { Button, ButtonLink } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 type Role = { id: string; name: string; is_owner: boolean; permission_names: string[] }
 type Catalog = { available: string[]; grantable: string[] }
-type Me = { role_id: string }
 const base = process.env.NEXT_PUBLIC_API_URL
 const labels: Record<string, string> = {
+  "pos.checkout": "Post checkout sales",
   "users.read": "View users", "roles.read": "View roles", "roles.manage": "Manage custom roles",
   "users.invite": "Invite employees",
   "users.assign_role": "Assign employee roles", "users.deactivate": "Deactivate employees",
@@ -30,7 +30,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export default function RolesPage() {
   const [roles, setRoles] = useState<Role[]>([])
   const [catalog, setCatalog] = useState<Catalog>({ available: [], grantable: [] })
-  const [actorRoleId, setActorRoleId] = useState("")
+  const { role_id: actorRoleId } = useWorkspaceIdentity()
   const [selected, setSelected] = useState<string>("new")
   const [name, setName] = useState("")
   const [grants, setGrants] = useState<string[]>([])
@@ -47,8 +47,8 @@ export default function RolesPage() {
   async function reload() { setRoles(await request<Role[]>("/roles")) }
   useEffect(() => {
     let active = true
-    Promise.all([request<Role[]>("/roles"), request<Catalog>("/roles/permissions"), request<Me>("/me")])
-      .then(([items, permissions, me]) => { if (active) { setRoles(items); setCatalog(permissions); setActorRoleId(me.role_id) } })
+    Promise.all([request<Role[]>("/roles"), request<Catalog>("/roles/permissions")])
+      .then(([items, permissions]) => { if (active) { setRoles(items); setCatalog(permissions) } })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load roles") })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
@@ -77,7 +77,7 @@ export default function RolesPage() {
   }
 
   return <main className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Roles & Permissions</h1><p className="text-sm text-muted-foreground">Company Setup</p></div><Button variant="outline" render={<Link href="/settings/users" />}>Back to Users</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Roles & Permissions</h1><p className="text-sm text-muted-foreground">Company Setup</p></div><ButtonLink variant="outline" href="/settings/users">Back to Users</ButtonLink></div>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">

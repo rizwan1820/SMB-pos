@@ -41,8 +41,10 @@ def _set_grants(db, business_id, role_id, names: set[str]) -> None:
 def create_role(payload, actor):
     db = tenant_session(actor)
     try:
-        _, _, actor_grants = lock_tenant_and_authorize(db, actor, "roles.manage")
+        _, actor_role, actor_grants = lock_tenant_and_authorize(db, actor, "roles.manage")
         requested = _validated_grants(payload.permission_names, actor_grants)
+        if not actor_role.is_owner and "pos.checkout" in requested:
+            raise HTTPException(status_code=403, detail="Only Owners may grant checkout")
         name = payload.name.strip()
         if not name or name.casefold() == "owner":
             raise HTTPException(status_code=400, detail="Invalid role name")
@@ -82,6 +84,8 @@ def update_role(role_id, payload, actor):
         if not actor_role.is_owner and not existing <= actor_grants:
             raise HTTPException(status_code=403, detail="Protected role")
         requested = _validated_grants(payload.permission_names, actor_grants)
+        if not actor_role.is_owner and ("pos.checkout" in requested) != ("pos.checkout" in existing):
+            raise HTTPException(status_code=403, detail="Only Owners may grant checkout")
         name = payload.name.strip()
         if not name or name.casefold() == "owner":
             raise HTTPException(status_code=400, detail="Invalid role name")
@@ -106,36 +110,47 @@ def update_role(role_id, payload, actor):
 
 
 def get_roles_for_business(current_user):
+    with tenant_session(current_user) as db:
+        return get_roles_for_business_in_transaction(db, current_user)
+
+
+def get_roles_for_business_in_transaction(db, current_user):
     business_id = current_user.business_id
-    db = tenant_session(current_user)
-
-    try:
-        return (
-            db.query(Role)
-            .filter(Role.business_id == business_id)
-            .all()
-        )
-
-    finally:
-        db.close()
+    return (
+        db.query(Role)
+        .filter(Role.business_id == business_id)
+        .all()
+    )
 
 
 def get_role_details(actor):
-    db = tenant_session(actor)
-    try:
-        roles = db.execute(select(Role).where(Role.business_id == actor.business_id)
-                           .order_by(Role.name)).scalars().all()
-        return [{"id": role.id, "name": role.name, "is_owner": role.is_owner,
-                 "permission_names": sorted(role_grants(db, actor.business_id, role.id) & ADMIN_PERMISSIONS)}
-                for role in roles]
-    finally:
-        db.close()
+    with tenant_session(actor) as db:
+        return get_role_details_in_transaction(db, actor)
+
+
+def get_role_details_in_transaction(db, actor):
+    roles = db.execute(select(Role).where(Role.business_id == actor.business_id)
+                       .order_by(Role.name)).scalars().all()
+    grants = {}
+    for role_id, name in db.execute(
+        select(RolePermission.role_id, Permission.name)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(RolePermission.business_id == actor.business_id, Permission.name.in_(ADMIN_PERMISSIONS))
+    ):
+        grants.setdefault(role_id, set()).add(name)
+    return [{"id": role.id, "name": role.name, "is_owner": role.is_owner,
+             "permission_names": sorted(grants.get(role.id, ()))}
+            for role in roles]
 
 
 def get_admin_permissions(actor):
-    db = tenant_session(actor)
-    try:
-        own = role_grants(db, actor.business_id, actor.role_id)
-        return {"available": sorted(ADMIN_PERMISSIONS), "grantable": sorted(own & ADMIN_PERMISSIONS)}
-    finally:
-        db.close()
+    with tenant_session(actor) as db:
+        return get_admin_permissions_in_transaction(db, actor)
+
+
+def get_admin_permissions_in_transaction(db, actor):
+    own = role_grants(db, actor.business_id, actor.role_id)
+    can_grant = own & ADMIN_PERMISSIONS
+    if not db.query(Role.is_owner).filter(Role.business_id == actor.business_id, Role.id == actor.role_id).scalar():
+        can_grant.discard("pos.checkout")
+    return {"available": sorted(ADMIN_PERMISSIONS), "grantable": sorted(can_grant)}

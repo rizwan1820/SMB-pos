@@ -3,7 +3,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select, String, cast
 
 from app.models.business import Business
 from app.models.app_session import AppSession
@@ -20,19 +20,21 @@ class Actor:
     status: str
     is_platform_admin: bool
     created_at: datetime
+    email: str | None = None
+    phone: str | None = None
+    designation: str | None = None
 
 
 def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
     # The actor-only bootstrap transaction can read only its own profile.
     # Bind the derived tenant before consulting business or role rows.
-    from app.database.tenant_context import bind_derived_business
-
+    # Only a visible active profile can supply the transaction's business ID.
     profile = db.execute(
-        select(Profile).where(Profile.id == user_id, Profile.status == "active")
+        select(Profile, func.set_config("app.business_id", cast(Profile.business_id, String), True))
+        .where(Profile.id == user_id, Profile.status == "active")
     ).scalar_one_or_none()
     if profile is None:
         raise HTTPException(status_code=403, detail="Account unavailable")
-    bind_derived_business(db, profile.business_id)
     session_active = (select(AppSession.session_id)
                       .where(AppSession.session_id == session_id,
                              AppSession.profile_id == profile.id,
@@ -56,4 +58,7 @@ def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
         status=profile.status,
         is_platform_admin=profile.is_platform_admin,
         created_at=profile.created_at,
+        email=profile.email,
+        phone=profile.phone,
+        designation=profile.designation,
     )

@@ -1,11 +1,10 @@
 
 import os
 
-from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token
+from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token, get_tenant_read
 from app.auth.session_revocation import revoke_request_session
 from app.auth.permissions import require_permission
 from app.auth.admin_policy import ADMIN_PERMISSIONS, role_grants
-from app.database.tenant_context import tenant_session
 from app.schemas.user import UserCreate
 from app.schemas.user import UserLogin
 from app.schemas.user import UserRoleUpdate
@@ -30,15 +29,17 @@ def create_user(
 
 
 @router.get("/users")
-def get_users(current_user=Depends(require_permission("users.read")),
+def get_users(verified=Depends(require_permission("users.read")),
               limit: int = Query(default=50, ge=1, le=100),
               offset: int = Query(default=0, ge=0)):
-    return user_service.get_users(current_user, limit, offset)
+    current_user, db = verified
+    return user_service.get_users_in_transaction(db, current_user, limit, offset)
 
 
 @router.get("/users/seats")
-def get_employee_seats(current_user=Depends(require_permission("users.read"))):
-    return invitation_service.seat_summary(current_user)
+def get_employee_seats(verified=Depends(require_permission("users.read"))):
+    current_user, db = verified
+    return invitation_service.seat_summary_in_transaction(db, current_user)
 
 
 @router.post("/users/invitations", status_code=202)
@@ -106,13 +107,11 @@ def get_me(current_user = Depends(get_authenticated_actor)):
 
 
 @router.get("/me/permissions")
-def get_my_permissions(current_user=Depends(get_current_user)):
-    db = tenant_session(current_user)
-    try:
-        return {"permissions": sorted(role_grants(db, current_user.business_id,
-                                                   current_user.role_id) & ADMIN_PERMISSIONS)}
-    finally:
-        db.close()
+def get_my_permissions(verified=Depends(get_tenant_read, scope="function")):
+    current_user, db = verified
+    return {"permissions": sorted(role_grants(db, current_user.business_id,
+                                              current_user.role_id) & ADMIN_PERMISSIONS)}
+
 
 @router.post("/logout")
 def logout(

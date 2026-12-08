@@ -1,20 +1,21 @@
-from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, field_validator, model_validator
+
+from app.schemas.stock_quantity import StockQuantity
 
 
 class OpeningStockCreate(BaseModel):
     product_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     reference: str | None = None
     notes: str | None = None
 
 
 class StockReceiveCreate(BaseModel):
     product_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     reference: str | None = None
     notes: str | None = None
 
@@ -27,7 +28,7 @@ class StockAdjustmentCreate(BaseModel):
         "damaged",
         "lost",
     ]
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     reference: str | None = None
     notes: str | None = None
 

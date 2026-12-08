@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react"
 
+import { CatalogPager } from "@/components/ui/catalog-pager"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -69,6 +70,9 @@ export default function ReportsPage() {
     endDate: today,
   })
   const [activeTab, setActiveTab] = useState<ReportTab>("sales")
+  const [salesPage, setSalesPage] = useState(0)
+  const [productPage, setProductPage] = useState(0)
+  const [inventoryPage, setInventoryPage] = useState(0)
   const hasValidRange =
     rangeState.range !== "custom" ||
     Boolean(rangeState.startDate && rangeState.endDate)
@@ -76,19 +80,20 @@ export default function ReportsPage() {
     queryKey: [
       "reports",
       activeTab,
-      activeTab === "inventory" ? "current" : rangeState,
+      activeTab === "inventory" ? inventoryPage : rangeState,
+      activeTab === "sales" ? salesPage : activeTab === "products" ? productPage : 0,
     ],
     queryFn: () => {
       if (activeTab === "sales") {
-        return getSalesReport(rangeState)
+        return getSalesReport(rangeState, salesPage)
       }
 
       if (activeTab === "products") {
-        return getProductsReport(rangeState)
+        return getProductsReport(rangeState, productPage)
       }
 
       if (activeTab === "inventory") {
-        return getInventoryReport()
+        return getInventoryReport(inventoryPage)
       }
 
       if (activeTab === "customers") {
@@ -112,7 +117,7 @@ export default function ReportsPage() {
         </p>
       </div>
 
-      <DateRangeFilter value={rangeState} onChange={setRangeState} />
+      <DateRangeFilter value={rangeState} onChange={value => { setSalesPage(0); setRangeState(value) }} />
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((tab) => {
@@ -149,15 +154,22 @@ export default function ReportsPage() {
       ) : null}
 
       {activeTab === "sales" && activeReport ? (
-        <SalesSection report={activeReport as SalesReport} />
+        <div className="space-y-3"><CatalogPager page={salesPage} count={(activeReport as SalesReport).order_totals.length} onPage={setSalesPage} /><SalesSection report={activeReport as SalesReport} /></div>
       ) : null}
 
       {activeTab === "products" && activeReport ? (
-        <ProductsSection report={activeReport as ProductsReport} />
+        <div className="space-y-3"><ProductsSection report={activeReport as ProductsReport} /><CatalogPager page={productPage} count={(activeReport as ProductsReport).low_stock_products.length} onPage={setProductPage} /></div>
       ) : null}
 
       {activeTab === "inventory" && activeReport ? (
-        <InventorySection report={activeReport as InventoryReport} />
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" disabled={!inventoryPage} onClick={() => setInventoryPage(inventoryPage - 1)}>Previous</Button>
+            <span>Page {inventoryPage + 1}</span>
+            <Button variant="outline" disabled={(inventoryPage + 1) * 25 >= (activeReport as InventoryReport).total_products} onClick={() => setInventoryPage(inventoryPage + 1)}>Next</Button>
+          </div>
+          <InventorySection report={activeReport as InventoryReport} />
+        </div>
       ) : null}
 
       {activeTab === "customers" && activeReport ? (

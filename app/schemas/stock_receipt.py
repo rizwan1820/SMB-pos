@@ -4,12 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.stock_quantity import StockQuantity
+
 
 class StockReceiptItemCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     unit_cost: Decimal = Field(ge=0)
 
 

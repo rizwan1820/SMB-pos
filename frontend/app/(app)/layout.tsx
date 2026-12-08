@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { AppSidebar } from "@/components/ui/app-sidebar"
 import { AppHeader } from "@/components/ui/app-header"
 import { QueryProvider } from "@/components/query-provider"
+import { WorkspaceIdentity } from "@/components/workspace-identity"
 import {
   actorScope,
   isSessionChangeStorageEvent,
@@ -80,8 +81,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           await retireCache(rootCache)
         }
         if (!active || request !== requestGeneration.current) return
+        const nameChanged = actorRef.current?.name !== actor.name
         actorRef.current = actor
-        setUser(actor)
+        if (changedActor || nameChanged) setUser(actor)
         if (changedActor) {
           setScope(`${verifiedScope}:${request}`)
         }
@@ -145,8 +147,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AppSidebar isPlatformAdmin={user.is_platform_admin} />
       <div className="flex flex-1 flex-col">
         <AppHeader userName={user.name} onLogout={clearSession} />
-        <main className="flex-1 bg-muted/30 p-6">
-          <QueryProvider key={scope}>{children}</QueryProvider>
+        <main className="flex-1 bg-background p-6">
+          <WorkspaceIdentity.Provider value={user}>
+            <QueryProvider key={scope}>{children}</QueryProvider>
+          </WorkspaceIdentity.Provider>
         </main>
       </div>
     </div>

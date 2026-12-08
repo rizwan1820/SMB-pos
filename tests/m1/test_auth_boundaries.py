@@ -28,7 +28,9 @@ class AuthBoundaryTests(unittest.TestCase):
             try:
                 app.dependency_overrides[dependencies.get_authenticated_actor] = lambda: SimpleNamespace(
                     id=uuid4(), is_platform_admin=True)
-                self.assertEqual(client.get("/users").status_code, 403)
+                with patch.object(dependencies, "authenticated_read") as verified:
+                    verified.return_value.__enter__.return_value = (SimpleNamespace(is_platform_admin=True), Mock())
+                    self.assertEqual(client.get("/users", headers={"Authorization": "Bearer synthetic"}).status_code, 403)
                 app.dependency_overrides[dependencies.get_authenticated_actor] = lambda: SimpleNamespace(
                     id=uuid4(), is_platform_admin=False)
                 self.assertEqual(client.get("/businesses").status_code, 403)

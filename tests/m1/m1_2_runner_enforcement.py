@@ -56,7 +56,7 @@ def build_schema(populated: bool) -> None:
         conn.commit()
 
 
-def seed(populated: bool) -> None:
+def seed(populated: bool, *, canonical_invoice_numbers: bool = False) -> None:
     with psycopg.connect(runner_url("m0_upgrade")) as conn:
         with conn.cursor() as cur:
             if not populated:
@@ -83,7 +83,8 @@ def seed(populated: bool) -> None:
                 cur.execute("""INSERT INTO order_items (id,business_id,order_id,product_id,quantity,unit_price,discount_amount,tax_amount,line_total)
                     VALUES (%s,%s,%s,%s,1,2,0,0,2)""", (key("order_item"), business, key("order"), key("product")))
                 cur.execute("INSERT INTO payments (id,business_id,order_id,method,amount,status) VALUES (%s,%s,%s,'cash',2,'completed')", (key("payment"), business, key("order")))
-                cur.execute("INSERT INTO invoices (id,business_id,order_id,invoice_number) VALUES (%s,%s,%s,%s)", (key("invoice"), business, key("order"), f"SYN-{side}"))
+                number = "INV-000041" if canonical_invoice_numbers else f"SYN-{side}"
+                cur.execute("INSERT INTO invoices (id,business_id,order_id,invoice_number) VALUES (%s,%s,%s,%s)", (key("invoice"), business, key("order"), number))
                 cur.execute("""INSERT INTO stock_receipts (id,business_id,supplier_id,receipt_date,total_cost,status,created_by)
                     VALUES (%s,%s,%s,CURRENT_DATE,1,'completed',%s)""", (key("receipt"), business, key("supplier"), profile))
                 cur.execute("""INSERT INTO stock_receipt_items (id,business_id,stock_receipt_id,product_id,quantity,unit_cost,line_total)

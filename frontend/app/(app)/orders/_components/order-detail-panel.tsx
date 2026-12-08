@@ -13,16 +13,12 @@ import type { OrderDetail } from "@/app/(app)/orders/_lib/order-types"
 
 type OrderDetailPanelProps = {
   order: OrderDetail | null
-  customerNameById: Map<string, string>
-  productNameById: Map<string, string>
   loading: boolean
   error: string | null
 }
 
 export function OrderDetailPanel({
   order,
-  customerNameById,
-  productNameById,
   loading,
   error,
 }: OrderDetailPanelProps) {
@@ -66,7 +62,7 @@ export function OrderDetailPanel({
           </p>
           <p className="mt-2 text-sm">
             {order.customer_id
-              ? customerNameById.get(order.customer_id) ?? "Customer"
+              ? order.customer_name ?? "Customer"
               : "Walk-in"}
           </p>
         </div>
@@ -108,7 +104,7 @@ export function OrderDetailPanel({
               {order.items.map((item) => (
                 <tr key={item.id} className="bg-card">
                   <td className="px-4 py-3">
-                    {productNameById.get(item.product_id) ?? "Product"}
+                    {item.product_name ?? "Product"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {item.quantity}

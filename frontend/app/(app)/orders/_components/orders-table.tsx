@@ -13,7 +13,6 @@ import type { OrderSummary } from "@/app/(app)/orders/_lib/order-types"
 
 type OrdersTableProps = {
   orders: OrderSummary[]
-  customerNameById: Map<string, string>
   selectedOrderId: string | null
   loading: boolean
   onSelectOrder: (order: OrderSummary) => void
@@ -21,7 +20,6 @@ type OrdersTableProps = {
 
 export function OrdersTable({
   orders,
-  customerNameById,
   selectedOrderId,
   loading,
   onSelectOrder,
@@ -92,7 +90,7 @@ export function OrdersTable({
                   </td>
                   <td className="px-4 py-3">
                     {order.customer_id
-                      ? customerNameById.get(order.customer_id) ?? "Customer"
+                      ? order.customer_name ?? "Customer"
                       : "Walk-in"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">

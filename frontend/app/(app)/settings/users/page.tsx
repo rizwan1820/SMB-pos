@@ -1,11 +1,11 @@
 "use client"
 
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { sessionFetch, retireCache } from "@/components/session-cache"
-import { Button } from "@/components/ui/button"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
+import { Button, ButtonLink } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
@@ -15,7 +15,6 @@ import {
 
 type User = { id: string; name: string; email: string | null; designation: string | null; role_id: string; role: string | null; status: string; created_at: string }
 type Role = { id: string; name: string; is_owner: boolean; permission_names: string[] }
-type Me = { id: string; role_id: string }
 type Access = { permissions: string[] }
 type Invitation = { id: string; name: string; email: string; status: string; reserved_until: string }
 type Seats = { cap: number | null; active: number; pending: number; available: number; invitations: Invitation[] }
@@ -36,8 +35,7 @@ export default function UsersPage() {
   const cache = useQueryClient()
   const [users, setUsers] = useState<User[]>([])
   const [roles, setRoles] = useState<Role[]>([])
-  const [me, setMe] = useState<string>("")
-  const [myRoleId, setMyRoleId] = useState<string>("")
+  const { id: me, role_id: myRoleId } = useWorkspaceIdentity()
   const [access, setAccess] = useState<string[]>([])
   const [seats, setSeats] = useState<Seats | null>(null)
   const [search, setSearch] = useState("")
@@ -60,17 +58,16 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true
-    Promise.all([request<Me>("/me"), request<Access>("/me/permissions")])
-      .then(async ([identity, grants]) => {
-        if (!active) return
-        setMe(identity.id)
-        setMyRoleId(identity.role_id)
+    Promise.all([
+      request<User[]>("/users?limit=25&offset=0"),
+      request<Seats>("/users/seats"),
+      request<Access>("/me/permissions").then(async (grants) => {
+        if (!active) return []
         setAccess(grants.permissions)
-        const [people, roleList, capacity] = await Promise.all([
-          request<User[]>("/users?limit=25&offset=0"),
-          grants.permissions.includes("roles.read") ? request<Role[]>("/roles") : Promise.resolve([]),
-          request<Seats>("/users/seats"),
-        ])
+        return grants.permissions.includes("roles.read") ? request<Role[]>("/roles") : []
+      }),
+    ])
+      .then(([people, capacity, roleList]) => {
         if (active) { setUsers(people); setRoles(roleList); setSeats(capacity) }
       })
       .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load users") })
@@ -118,14 +115,14 @@ export default function UsersPage() {
   return <main className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="text-2xl font-semibold">Company Users</h1><p className="text-sm text-muted-foreground">Employees in this workspace</p></div>
-      <div className="flex gap-2"><Button disabled={!canInvite || !seats?.available} title={seats?.cap == null ? "Seat capacity is not configured" : undefined} render={<Link href="/settings/users/invite" />}>Add User</Button><Button variant="outline" render={<Link href="/settings/roles" />}>Roles</Button></div>
+      <div className="flex gap-2">{canInvite && seats?.available ? <ButtonLink href="/settings/users/invite">Add User</ButtonLink> : <Button disabled title={seats?.cap == null ? "Seat capacity is not configured" : "No available seats or invitation permission"}>Add User</Button>}<ButtonLink variant="outline" href="/settings/roles">Roles</ButtonLink></div>
     </div>
     <p className="text-sm text-muted-foreground">Seats: {seats?.cap == null ? "capacity not configured" : `${seats.active} active + ${seats.pending} pending of ${seats.cap}`}. Invitations reserve a seat for 24 hours.</p>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
     {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
     <Card><CardHeader><CardTitle>Users</CardTitle></CardHeader><CardContent className="space-y-4">
       <Input aria-label="Search users on this page" placeholder="Search users" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[900px] text-left text-sm"><thead className="bg-primary text-primary-foreground"><tr>
+      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[900px] text-left text-sm"><thead className="border-b bg-muted/70 text-foreground"><tr>
         <th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Designation</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th><th className="px-4 py-3">Action</th>
       </tr></thead><tbody className="divide-y">
         {loading ? <tr><td colSpan={7} className="p-5">Loading users…</td></tr> : visible.length === 0 ? <tr><td colSpan={7} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>

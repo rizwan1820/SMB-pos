@@ -1,19 +1,24 @@
-import re
+from app.models.product import Product
+from importlib import import_module
+from time import sleep
+from sqlalchemy import func, select
+from app.models.return_item import ReturnItem
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
-from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy.exc import DBAPIError, IntegrityError
+from app.services.posting import begin_checkout, next_invoice_number
+from app.auth.admin_policy import audit_admin
 
+from app.services.stock_guard import lock_products, stock_after_lock
 from app.database.tenant_context import tenant_session
-from app.models.business import Business
 from app.models.customer import Customer
 from app.models.inventory_movement import InventoryMovement
 from app.models.invoice import Invoice
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.payment import Payment
-from app.models.product import Product
 from app.schemas.order import CheckoutRequest
 
 
@@ -23,39 +28,6 @@ MONEY = Decimal("0.01")
 def money(value: Decimal) -> Decimal:
     """Round financial values to 2 decimal places."""
     return value.quantize(MONEY, rounding=ROUND_HALF_UP)
-
-
-def generate_invoice_number(db, business_id):
-    business = db.query(Business).filter(
-        Business.id == business_id,
-    ).with_for_update().one()
-
-    prefix = (business.invoice_prefix or "INV").strip().upper().rstrip("-")
-    prefix = prefix or "INV"
-
-    latest_invoice_number = (
-        db.query(Invoice.invoice_number)
-        .filter(
-            Invoice.business_id == business_id,
-            Invoice.invoice_number.like(f"{prefix}-%"),
-        )
-        .order_by(Invoice.invoice_number.desc())
-        .limit(1)
-        .scalar()
-    )
-
-    next_sequence = 1
-
-    if latest_invoice_number:
-        match = re.fullmatch(
-            rf"{re.escape(prefix)}-(\d+)",
-            latest_invoice_number,
-        )
-
-        if match:
-            next_sequence = int(match.group(1)) + 1
-
-    return f"{prefix}-{next_sequence:06d}"
 
 
 def order_response(order, order_items=None, payment=None, invoice=None):
@@ -105,42 +77,16 @@ def order_response(order, order_items=None, payment=None, invoice=None):
     return response
 
 
-def get_orders(current_user):
+def get_orders(current_user, limit=25, offset=0):
     db = tenant_session(current_user)
-
     try:
-        orders = (
-            db.query(Order)
-            .filter(Order.business_id == current_user.business_id)
-            .order_by(Order.created_at.desc())
-            .all()
-        )
-
-        order_ids = [order.id for order in orders]
-
-        invoices = (
-            db.query(Invoice)
-            .filter(
-                Invoice.business_id == current_user.business_id,
-                Invoice.order_id.in_(order_ids),
-            )
-            .all()
-            if order_ids
-            else []
-        )
-
-        invoice_by_order_id = {
-            invoice.order_id: invoice
-            for invoice in invoices
-        }
-
-        return [
-            order_response(
-                order,
-                invoice=invoice_by_order_id.get(order.id),
-            )
-            for order in orders
-        ]
+        rows = (db.query(Order, Invoice, Customer.name)
+                .outerjoin(Invoice, (Invoice.order_id == Order.id) & (Invoice.business_id == Order.business_id))
+                .outerjoin(Customer, (Customer.id == Order.customer_id) & (Customer.business_id == Order.business_id))
+                .filter(Order.business_id == current_user.business_id)
+                .order_by(Order.created_at.desc(), Order.id)
+                .limit(limit).offset(offset).all())
+        return [dict(order_response(order, invoice=invoice), customer_name=name) for order, invoice, name in rows]
 
     finally:
         db.close()
@@ -150,8 +96,9 @@ def get_order(order_id, current_user):
     db = tenant_session(current_user)
 
     try:
-        order = (
-            db.query(Order)
+        header = (
+            db.query(Order, Customer.name)
+            .outerjoin(Customer, (Customer.id == Order.customer_id) & (Customer.business_id == Order.business_id))
             .filter(
                 Order.id == order_id,
                 Order.business_id == current_user.business_id,
@@ -159,15 +106,25 @@ def get_order(order_id, current_user):
             .first()
         )
 
-        if not order:
+        if not header:
             raise HTTPException(
                 status_code=404,
                 detail="Order not found",
             )
 
+        order, customer_name = header
+        return_model = import_module("app.models.return").Return
+        returned = (select(func.sum(ReturnItem.quantity))
+                    .join(return_model, return_model.id == ReturnItem.return_id)
+                    .where(ReturnItem.order_item_id == OrderItem.id,
+                           ReturnItem.business_id == current_user.business_id,
+                           return_model.business_id == current_user.business_id,
+                           return_model.order_id == order.id, return_model.status == "completed")
+                    .correlate(OrderItem).scalar_subquery())
         order_items = (
-            db.query(OrderItem)
-            .filter(OrderItem.order_id == order.id)
+            db.query(OrderItem, Product.name, returned)
+            .outerjoin(Product, (Product.id == OrderItem.product_id) & (Product.business_id == OrderItem.business_id))
+            .filter(OrderItem.order_id == order.id, OrderItem.business_id == current_user.business_id)
             .all()
         )
 
@@ -189,16 +146,34 @@ def get_order(order_id, current_user):
             .first()
         )
 
-        return order_response(order, order_items, payment, invoice)
+        result = order_response(order, [item for item, _, _ in order_items], payment, invoice)
+        result["customer_name"] = customer_name
+        for line, (_, name, returned_quantity) in zip(result["items"], order_items):
+            line["returned_quantity"] = returned_quantity or Decimal(0)
+            line["product_name"] = name
+        return result
 
     finally:
         db.close()
 
 
-def checkout(checkout_data: CheckoutRequest, current_user):
+def checkout(checkout_data: CheckoutRequest, current_user, request_key):
+    for attempt in range(3):
+        try:
+            return _checkout_once(checkout_data, current_user, request_key)
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) not in {"40001", "40P01"} or attempt == 2:
+                raise
+            sleep(0.025 * (2 ** attempt))
+
+
+def _checkout_once(checkout_data: CheckoutRequest, current_user, request_key):
     db = tenant_session(current_user)
 
     try:
+        claim, replay, prefix = begin_checkout(db, current_user, request_key, checkout_data)
+        if replay is not None:
+            return replay
         # ---------------------------------------------------------
         # 1. Validate optional customer
         # ---------------------------------------------------------
@@ -210,6 +185,7 @@ def checkout(checkout_data: CheckoutRequest, current_user):
                     Customer.business_id == current_user.business_id,
                     Customer.status != "archived",
                 )
+                .with_for_update(read=True)
                 .first()
             )
 
@@ -244,42 +220,14 @@ def checkout(checkout_data: CheckoutRequest, current_user):
             key=str,
         )
 
+        products = lock_products(db, current_user.business_id, product_ids)
+        if any(product.status == "archived" for product in products.values()):
+            raise HTTPException(status_code=404, detail="Product not found")
+        balances = stock_after_lock(db, current_user.business_id, products)
         for product_id in product_ids:
             quantity = requested_quantities[product_id]
-
-            product = (
-                db.query(Product)
-                .filter(
-                    Product.id == product_id,
-                    Product.business_id == current_user.business_id,
-                    Product.status != "archived",
-                )
-                .with_for_update()
-                .first()
-            )
-
-            if not product:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Product not found",
-                )
-
-            current_stock = (
-                db.query(
-                    func.coalesce(
-                        func.sum(InventoryMovement.quantity),
-                        0,
-                    )
-                )
-                .filter(
-                    InventoryMovement.product_id == product.id,
-                    InventoryMovement.business_id
-                    == current_user.business_id,
-                )
-                .scalar()
-            )
-
-            current_stock = Decimal(str(current_stock))
+            product = products[product_id]
+            current_stock = balances[product_id]
 
             if current_stock < quantity:
                 raise HTTPException(
@@ -385,6 +333,7 @@ def checkout(checkout_data: CheckoutRequest, current_user):
         # ---------------------------------------------------------
         # 6. Create the Order
         # ---------------------------------------------------------
+        invoice_number = next_invoice_number(db, current_user.business_id, prefix)
         order = Order(
             business_id=current_user.business_id,
             customer_id=checkout_data.customer_id,
@@ -408,10 +357,7 @@ def checkout(checkout_data: CheckoutRequest, current_user):
         invoice = Invoice(
             business_id=current_user.business_id,
             order_id=order.id,
-            invoice_number=generate_invoice_number(
-                db,
-                current_user.business_id,
-            ),
+            invoice_number=invoice_number,
         )
 
         db.add(invoice)
@@ -474,16 +420,8 @@ def checkout(checkout_data: CheckoutRequest, current_user):
         # ---------------------------------------------------------
         # 11. COMMIT EVERYTHING TOGETHER
         # ---------------------------------------------------------
-        db.commit()
-
-        db.refresh(order)
-        db.refresh(invoice)
-        db.refresh(payment)
-
-        # ---------------------------------------------------------
-        # 12. Clean API response
-        # ---------------------------------------------------------
-        return {
+        db.flush()
+        receipt = {
             "message": "Checkout completed successfully",
             "order_id": order.id,
             "invoice_id": invoice.id,
@@ -510,6 +448,13 @@ def checkout(checkout_data: CheckoutRequest, current_user):
                 for item in calculated_items
             ],
         }
+
+        result = jsonable_encoder(receipt, custom_encoder={Decimal: str})
+        claim.order_id = order.id
+        claim.result = result
+        audit_admin(db, current_user, "checkout.posted", order.id, {"invoice_number": invoice_number})
+        db.commit()
+        return result
 
     except HTTPException:
         db.rollback()

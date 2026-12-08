@@ -1,10 +1,9 @@
 "use client"
 
-import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { sessionFetch } from "@/components/session-cache"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLink } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -67,7 +66,7 @@ export default function InviteEmployeePage() {
   }
 
   return <main className="space-y-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Add User</h1><p className="text-sm text-muted-foreground">Company Setup / Users</p></div><Button variant="outline" render={<Link href="/settings/users" />}>Back to Users</Button></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Add User</h1><p className="text-sm text-muted-foreground">Company Setup / Users</p></div><ButtonLink variant="outline" href="/settings/users">Back to Users</ButtonLink></div>
     <Card><CardHeader><CardTitle>User information</CardTitle></CardHeader><CardContent>
       <p className="mb-5 text-sm text-muted-foreground">The employee receives an email invitation and sets their own password. One seat is reserved for 24 hours.</p>
       {error && <p role="alert" className="mb-5 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
@@ -83,7 +82,7 @@ export default function InviteEmployeePage() {
           <div className="space-y-2"><Label htmlFor="invite-role">Role *</Label><select id="invite-role" required className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={roleId} onChange={(event) => setRoleId(event.target.value)}><option value="">Select role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}{role.is_owner ? " (Owner)" : ""}</option>)}</select></div>
         </div>
         <p className="text-sm text-muted-foreground">Branch: current business head office · Seats available: {seats?.available ?? "—"}</p>
-        <div className="flex justify-end gap-2 border-t pt-4"><Button variant="outline" render={<Link href="/settings/users" />}>Cancel</Button><Button type="submit" disabled={busy || !seats?.available || !roleId}>{busy ? "Sending…" : "Send invitation"}</Button></div>
+        <div className="flex justify-end gap-2 border-t pt-4"><ButtonLink variant="outline" href="/settings/users">Cancel</ButtonLink><Button type="submit" disabled={busy || !seats?.available || !roleId}>{busy ? "Sending…" : "Send invitation"}</Button></div>
       </form>
     </CardContent></Card>
   </main>

@@ -74,20 +74,17 @@ export function shortId(id: string) {
   return id.slice(0, 8)
 }
 
-export function getOrders() {
-  return fetchJson<OrderSummary[]>("/orders")
+export function getOrders(page: number) {
+  return fetchJson<OrderSummary[]>(`/orders?limit=25&offset=${page * 25}`)
 }
 
 export function getOrder(orderId: string) {
   return fetchJson<OrderDetail>(`/orders/${orderId}`)
 }
 
-export function getProducts() {
-  return fetchJson<Product[]>("/products")
-}
 
-export function getReturns() {
-  return fetchJson<ReturnSummary[]>("/returns")
+export function getReturns(page: number) {
+  return fetchJson<ReturnSummary[]>(`/returns?limit=25&offset=${page * 25}`)
 }
 
 export function getReturn(returnId: string) {

@@ -44,30 +44,33 @@ def _provider_configured() -> str:
 
 
 def _seat_counts(db, business_id) -> tuple[int | None, int, int]:
-    cap = db.execute(select(Business.seat_cap).where(Business.id == business_id)).scalar_one()
-    active = db.execute(select(func.count(Profile.id)).where(
+    active = select(func.count(Profile.id)).where(
         Profile.business_id == business_id, Profile.status == "active",
-        Profile.is_platform_admin.is_(False))).scalar_one()
-    pending = db.execute(select(func.count(EmployeeInvitation.id)).where(
+        Profile.is_platform_admin.is_(False)).scalar_subquery()
+    pending = select(func.count(EmployeeInvitation.id)).where(
         EmployeeInvitation.business_id == business_id,
         EmployeeInvitation.status.in_(PENDING),
-        EmployeeInvitation.reserved_until > datetime.now(timezone.utc))).scalar_one()
+        EmployeeInvitation.reserved_until > datetime.now(timezone.utc)).scalar_subquery()
+    cap, active, pending = db.execute(
+        select(Business.seat_cap, active, pending).where(Business.id == business_id)
+    ).one()
     return cap, active, pending
 
 
 def seat_summary(actor) -> dict:
-    db = tenant_session(actor)
-    try:
-        cap, active, pending = _seat_counts(db, actor.business_id)
-        invitations = db.execute(select(EmployeeInvitation)
-            .where(EmployeeInvitation.business_id == actor.business_id,
-                   EmployeeInvitation.status != "active")
-            .order_by(EmployeeInvitation.created_at.desc()).limit(50)).scalars().all()
-        return {"cap": cap, "active": active, "pending": pending,
-                "available": max(cap - active - pending, 0) if cap is not None else 0,
-                "invitations": [_public(invitation) for invitation in invitations]}
-    finally:
-        db.close()
+    with tenant_session(actor) as db:
+        return seat_summary_in_transaction(db, actor)
+
+
+def seat_summary_in_transaction(db, actor):
+    cap, active, pending = _seat_counts(db, actor.business_id)
+    invitations = db.execute(select(EmployeeInvitation)
+        .where(EmployeeInvitation.business_id == actor.business_id,
+               EmployeeInvitation.status != "active")
+        .order_by(EmployeeInvitation.created_at.desc()).limit(50)).scalars().all()
+    return {"cap": cap, "active": active, "pending": pending,
+            "available": max(cap - active - pending, 0) if cap is not None else 0,
+            "invitations": [_public(invitation) for invitation in invitations]}
 
 
 def _public(invitation: EmployeeInvitation) -> dict:

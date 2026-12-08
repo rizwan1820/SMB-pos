@@ -13,6 +13,8 @@ router = APIRouter()
 
 @router.get("/products")
 def get_products(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     search: Optional[str] = Query(default=None),
     category_id: Optional[UUID] = Query(default=None),
     status: Optional[str] = Query(default=None),
@@ -20,6 +22,7 @@ def get_products(
 ):
     return product_service.get_products_for_business(
         current_user,
+        limit=limit, offset=offset,
         search=search,
         category_id=category_id,
         status=status

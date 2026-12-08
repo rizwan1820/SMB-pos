@@ -47,13 +47,15 @@ def create_customer(customer, current_user):
         db.close()
 
 
-def get_customers_for_business(current_user, search=None):
+def get_customers_for_business(current_user, search=None, limit=25, offset=0, active_only=False):
     business_id = current_user.business_id
     db = tenant_session(current_user)
 
     try:
         query = db.query(Customer).filter(Customer.business_id == business_id)
 
+        if active_only:
+            query = query.filter(Customer.status != "archived")
         if search:
             search_value = f"%{search}%"
             query = query.filter(
@@ -64,6 +66,8 @@ def get_customers_for_business(current_user, search=None):
                 )
             )
 
+        if limit is not None:
+            query = query.order_by(Customer.name, Customer.id).limit(limit).offset(offset)
         return query.all()
 
     finally:
@@ -96,7 +100,7 @@ def get_customer(customer_id, current_user):
         db.close()
 
 
-def get_customer_profile(customer_id, current_user):
+def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, return_offset=0):
     db = tenant_session(current_user)
 
     try:
@@ -153,7 +157,7 @@ def get_customer_profile(customer_id, current_user):
                 Order.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Order.created_at.desc())
+            .order_by(Order.created_at.desc(), Order.id.desc()).limit(limit).offset(order_offset)
             .all()
         )
 
@@ -179,7 +183,7 @@ def get_customer_profile(customer_id, current_user):
                 Return.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Return.created_at.desc())
+            .order_by(Return.created_at.desc(), Return.id.desc()).limit(limit).offset(return_offset)
             .all()
         )
 

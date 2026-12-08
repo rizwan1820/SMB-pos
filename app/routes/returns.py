@@ -1,13 +1,15 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from app.schemas.stock_quantity import StockRoute
+
+from fastapi import APIRouter, Query, Depends
 
 from app.auth.dependencies import get_current_user
 from app.schemas.return_schema import ReturnRequest
 from app.services import return_service
 
 
-router = APIRouter()
+router = APIRouter(route_class=StockRoute)
 
 
 @router.post("/returns")
@@ -22,8 +24,9 @@ def create_return(
 
 
 @router.get("/returns")
-def get_returns(current_user=Depends(get_current_user)):
-    return return_service.get_returns(current_user)
+def get_returns(current_user=Depends(get_current_user), limit: int = Query(25, ge=1, le=100),
+               offset: int = Query(0, ge=0)):
+    return return_service.get_returns(current_user, limit, offset)
 
 
 @router.get("/returns/{return_id}")

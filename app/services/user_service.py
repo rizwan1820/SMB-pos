@@ -2,7 +2,7 @@ from contextlib import closing
 from uuid import UUID
 
 from app.auth.supabase_auth import new_auth_client, supabase
-from app.auth.actor import resolve_actor
+from app.auth.actor import Actor, resolve_actor
 from app.auth.admin_policy import audit_admin, lock_tenant_and_authorize, role_grants
 from app.auth.session_revocation import register_app_session
 from app.database.connection import SessionLocal
@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import select
 
-def user_response(profile, role_name=None):
+def user_response(profile: Profile | Actor, role_name=None):
     return {
         "id": profile.id,
         "name": profile.name,
@@ -30,8 +30,8 @@ def user_response(profile, role_name=None):
     }
 
 
-def current_user_response(profile):
-    return user_response(profile)
+def current_user_response(actor: Actor):
+    return user_response(actor)
 
 
 def create_user(user, current_user):
@@ -114,29 +114,28 @@ def create_user(user, current_user):
 
 
 def get_users(current_user, limit: int = 50, offset: int = 0):
-    db = tenant_session(current_user)
+    with tenant_session(current_user) as db:
+        return get_users_in_transaction(db, current_user, limit, offset)
 
-    try:
-        users = (
-            db.query(Profile, Role.name.label("role_name"))
-            .join(Role, Role.id == Profile.role_id)
-            .filter(
-                Profile.business_id == current_user.business_id,
-                Profile.is_platform_admin.is_(False),
-                Role.business_id == current_user.business_id,
-            )
-            .order_by(Profile.created_at.desc())
-            .limit(limit).offset(offset)
-            .all()
+
+def get_users_in_transaction(db, current_user, limit, offset):
+    users = (
+        db.query(Profile, Role.name.label("role_name"))
+        .join(Role, Role.id == Profile.role_id)
+        .filter(
+            Profile.business_id == current_user.business_id,
+            Profile.is_platform_admin.is_(False),
+            Role.business_id == current_user.business_id,
         )
+        .order_by(Profile.created_at.desc())
+        .limit(limit).offset(offset)
+        .all()
+    )
 
-        return [
-            user_response(profile, role_name)
-            for profile, role_name in users
-        ]
-
-    finally:
-        db.close()
+    return [
+        user_response(profile, role_name)
+        for profile, role_name in users
+    ]
 
 
 def assign_role(target_id, role_id, actor):

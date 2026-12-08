@@ -99,11 +99,12 @@ export async function archiveCategory(categoryId: string) {
 }
 
 export async function getProducts(filters: {
+  page: number
   search: string
   categoryId: string
   status: string
 }) {
-  const params = new URLSearchParams()
+  const params = new URLSearchParams({ limit: "25", offset: String(filters.page * 25) })
 
   if (filters.search.trim()) {
     params.set("search", filters.search.trim())

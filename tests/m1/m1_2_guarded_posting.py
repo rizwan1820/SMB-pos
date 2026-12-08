@@ -1,6 +1,7 @@
 """Rollback-contained checkout, receiving and return under guarded runtime RLS."""
 
 import os
+from uuid import UUID, uuid4
 from datetime import date
 from decimal import Decimal
 from unittest.mock import patch
@@ -75,15 +76,16 @@ def main() -> None:
                     items=[CheckoutItem(product_id=product.id, quantity=Decimal("1"))],
                     payment_method=PaymentMethod.cash)
                 try:
-                    order_service.checkout(request, b)
+                    order_service.checkout(request, b, uuid4())
                 except HTTPException as exc:
                     if exc.status_code != 404:
                         raise
                 else:
                     raise RuntimeError("Sibling actor could post another tenant's product")
-                sale = order_service.checkout(request, a)
-                if sale["total_amount"] != Decimal("2.00"):
+                sale = order_service.checkout(request, a, uuid4())
+                if Decimal(sale["total_amount"]) != Decimal("2.00"):
                     raise RuntimeError("Checkout total changed")
+                sale["order_id"] = UUID(sale["order_id"])
                 with tenant_session(a, factory) as db:
                     item = db.query(OrderItem).filter(OrderItem.order_id == sale["order_id"]).one()
                     order_item_id = item.id

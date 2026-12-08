@@ -72,6 +72,7 @@ export function InventoryActionForm({
             id="quantity"
             required
             min="0.001"
+            max="99999999999.999"
             step="0.001"
             type="number"
             value={form.quantity}

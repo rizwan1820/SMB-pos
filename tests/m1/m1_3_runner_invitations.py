@@ -1,6 +1,8 @@
 """Isolated PostgreSQL 17 invitation migration, RLS, seat and restore checks."""
 
 import os
+import base64
+import json
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -232,6 +234,56 @@ def restore_and_check() -> None:
     runtime_checks("m0_restore")
 
 
+def authenticated_me_checks(database: str) -> None:
+    """Exercise the real /me dependency and actor resolution against runtime RLS."""
+    from fastapi.testclient import TestClient
+    from app.auth import dependencies
+    from app.auth.actor import Actor
+    from app.auth.session_revocation import register_app_session
+    from app.database.tenant_context import tenant_session
+    from app.main import app
+
+    engine = create_engine(make_url(runner_url(database, "m0_runtime"))
+                           .set(drivername="postgresql+psycopg"),
+                           connect_args={"sslmode": "disable"})
+    factory = sessionmaker(bind=engine, autoflush=False)
+    business_id, _, _, actor_id = BUSINESSES[0]
+    role_id = uuid5(NAMESPACE_URL, f"m1-3-ci-owner-{business_id}")
+    owner = Actor(actor_id, "Synthetic Owner", business_id, role_id,
+                  "active", False, datetime.now(timezone.utc))
+    session_id = uuid4()
+    claims = base64.urlsafe_b64encode(json.dumps({"session_id": str(session_id)}).encode()).decode().rstrip("=")
+    token = f"header.{claims}.synthetic"
+
+    class FakeAuth:
+        def close(self):
+            pass
+
+        def get_user(self, access_token):
+            if access_token != token:
+                raise RuntimeError("Unexpected synthetic token")
+            return SimpleNamespace(user=SimpleNamespace(id=actor_id))
+
+    try:
+        with tenant_session(owner, factory) as db:
+            register_app_session(db, token, owner)
+        with patch.object(dependencies, "SessionLocal", factory), \
+             patch.object(dependencies, "is_revoked", return_value=False), \
+             patch.object(dependencies, "new_auth_client", lambda: SimpleNamespace(auth=FakeAuth())):
+            with TestClient(app) as client:
+                response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
+        if response.status_code != 200:
+            raise RunnerGuardError(f"Authenticated /me returned {response.status_code}")
+        body = response.json()
+        if (body["id"] != str(actor_id) or body["business_id"] != str(business_id) or
+                body["role_id"] != str(role_id) or
+                not {"email", "phone", "designation"} <= body.keys()):
+            raise RunnerGuardError("Authenticated /me did not serialize resolved Actor")
+    finally:
+        engine.dispose()
+    print(f"PASS {database}: authenticated /me resolved Actor and serialized profile contact fields", flush=True)
+
+
 def main() -> None:
     populated = os.getenv("M1_3_POPULATED") == "1"
     rls.build_schema(populated)
@@ -244,6 +296,7 @@ def main() -> None:
     service_checks("m0_upgrade")
     admin.service_checks("m0_upgrade")
     os.environ.pop("DATABASE_URL", None)
+    authenticated_me_checks("m0_upgrade")
     if populated:
         restore_and_check()
     print(f"PASS M1.3 invitations: {'populated upgrade and restore' if populated else 'fresh installation'}", flush=True)

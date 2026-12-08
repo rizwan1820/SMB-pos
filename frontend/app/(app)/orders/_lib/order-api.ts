@@ -64,18 +64,10 @@ export function shortOrderId(orderId: string) {
   return orderId.slice(0, 8)
 }
 
-export async function getOrders() {
-  return fetchJson<OrderSummary[]>("/orders")
+export async function getOrders(page: number) {
+  return fetchJson<OrderSummary[]>(`/orders?limit=25&offset=${page * 25}`)
 }
 
 export async function getOrder(orderId: string) {
   return fetchJson<OrderDetail>(`/orders/${orderId}`)
-}
-
-export async function getOrderProducts() {
-  return fetchJson<Product[]>("/products")
-}
-
-export async function getOrderCustomers() {
-  return fetchJson<Customer[]>("/customers")
 }

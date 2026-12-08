@@ -1,9 +1,8 @@
 "use client"
 
-import Link from "next/link"
 import { useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { Button } from "@/components/ui/button"
+import { Button, ButtonLink } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -77,6 +76,6 @@ export default function AcceptInvitePage() {
       <div className="space-y-2"><Label htmlFor="confirm-password">Confirm password</Label><Input id="confirm-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></div>
       <Button type="submit" className="w-full" disabled={!tokens || busy}>{busy ? "Finishing…" : recovery ? "Verify password and finish" : "Set password"}</Button>
     </form>
-    <Button variant="outline" className="w-full" render={<Link href="/login" />}>Back to sign in</Button>
+    <ButtonLink variant="outline" className="w-full" href="/login">Back to sign in</ButtonLink>
   </CardContent></Card></main>
 }

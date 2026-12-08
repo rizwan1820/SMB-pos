@@ -61,8 +61,8 @@ def main():
     parser.add_argument("--database-only", action="store_true")
     parser.add_argument("--login-me-count", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
-    if not 10 <= args.samples <= 20:
-        raise RuntimeError("Use 10 to 20 warm samples")
+    if not 10 <= args.samples <= 30:
+        raise RuntimeError("Use 10 to 30 warm samples")
     PROBE_STAGE = "test-project guard"
     settings = load_test_settings()
     runtime_url = settings["M0_TEST_RUNTIME_DATABASE_URL"]

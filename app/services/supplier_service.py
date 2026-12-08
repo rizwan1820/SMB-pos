@@ -5,16 +5,17 @@ from app.database.tenant_context import tenant_session
 from app.models.supplier import Supplier
 
 
-def get_suppliers_for_business(current_user):
+def get_suppliers_for_business(current_user, search="", active_only=False, limit=25, offset=0):
     business_id = current_user.business_id
     db = tenant_session(current_user)
 
     try:
-        return (
-            db.query(Supplier)
-            .filter(Supplier.business_id == business_id)
-            .all()
-        )
+        query = db.query(Supplier).filter(Supplier.business_id == business_id)
+        if search:
+            query = query.filter(Supplier.name.ilike(f"%{search}%"))
+        if active_only:
+            query = query.filter(Supplier.status == "active")
+        return query.order_by(Supplier.name, Supplier.id).limit(limit).offset(offset).all()
 
     finally:
         db.close()

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.auth.dependencies import get_current_user
 from app.schemas.supplier import SupplierCreate, SupplierUpdate
@@ -11,9 +11,10 @@ router = APIRouter()
 
 
 @router.get("/suppliers")
-def get_suppliers(current_user=Depends(get_current_user)):
+def get_suppliers(current_user=Depends(get_current_user), search: str = "", active_only: bool = False,
+                  limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
     return supplier_service.get_suppliers_for_business(
-        current_user
+        current_user, search, active_only, limit, offset
     )
 
 

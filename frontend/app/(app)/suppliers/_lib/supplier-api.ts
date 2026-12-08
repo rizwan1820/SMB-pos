@@ -56,8 +56,9 @@ function supplierPayload(form: SupplierFormState) {
   }
 }
 
-export async function getSuppliers() {
-  return fetchJson<Supplier[]>("/suppliers")
+export async function getSuppliers(search: string, page: number, activeOnly = false) {
+  const params = new URLSearchParams({ search, limit: "25", offset: String(page * 25), active_only: String(activeOnly) })
+  return fetchJson<Supplier[]>(`/suppliers?${params}`)
 }
 
 export async function createSupplier(form: SupplierFormState) {

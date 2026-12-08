@@ -77,21 +77,18 @@ export function formatDateTime(value: string) {
   }).format(date)
 }
 
-export async function getProducts() {
-  return fetchJson<Product[]>("/products")
-}
 
-export async function getLowStockProducts() {
-  return fetchJson<LowStockProduct[]>("/inventory/low-stock")
+export async function getLowStockProducts(page = 0) {
+  return fetchJson<LowStockProduct[]>(`/inventory/low-stock?limit=25&offset=${page * 25}`)
 }
 
 export async function getProductStock(productId: string) {
   return fetchJson<StockSummary>(`/inventory/products/${productId}/stock`)
 }
 
-export async function getProductMovements(productId: string) {
+export async function getProductMovements(productId: string, page = 0) {
   return fetchJson<InventoryMovement[]>(
-    `/inventory/products/${productId}/movements`
+    `/inventory/products/${productId}/movements?limit=25&offset=${page * 25}`
   )
 }
 

@@ -1,6 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from app.schemas.stock_quantity import StockRoute
+
+from fastapi import APIRouter, Depends, Query
 
 from app.auth.dependencies import get_current_user
 from app.schemas.inventory import (
@@ -15,7 +17,7 @@ from app.schemas.stock_receipt import (
 )
 from app.services import inventory_service, stock_receipt_service
 
-router = APIRouter()
+router = APIRouter(route_class=StockRoute)
 
 
 @router.post("/inventory/opening-stock")
@@ -52,8 +54,9 @@ def create_stock_receipt(
 
 
 @router.get("/inventory/receipts", response_model=list[StockReceiptListItem])
-def get_stock_receipts(current_user=Depends(get_current_user)):
-    return stock_receipt_service.get_stock_receipts(current_user)
+def get_stock_receipts(current_user=Depends(get_current_user), limit: int = Query(25, ge=1, le=100),
+                       offset: int = Query(0, ge=0)):
+    return stock_receipt_service.get_stock_receipts(current_user, limit, offset)
 
 
 @router.get(
@@ -71,8 +74,8 @@ def get_stock_receipt(
 
 
 @router.get("/inventory/low-stock")
-def get_low_stock_products(current_user=Depends(get_current_user)):
-    return inventory_service.get_low_stock_products(current_user)
+def get_low_stock_products(limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), current_user=Depends(get_current_user)):
+    return inventory_service.get_low_stock_products(current_user, limit, offset)
 
 
 @router.get("/inventory/products/{product_id}/stock")
@@ -89,11 +92,13 @@ def get_product_stock(
 @router.get("/inventory/products/{product_id}/movements")
 def get_product_movements(
     product_id: UUID,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     current_user=Depends(get_current_user)
 ):
     return inventory_service.get_product_movements(
         product_id,
-        current_user
+        current_user, limit, offset
     )
 
 

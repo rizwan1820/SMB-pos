@@ -53,23 +53,48 @@ export function toNumber(value: string | number) {
   return Number.isNaN(amount) ? 0 : amount
 }
 
-export async function getPosProducts() {
-  return fetchJson<Product[]>("/products")
+export async function getPosProducts(search: string, page: number) {
+  const query = new URLSearchParams({ search, status: "active", limit: "25", offset: String(page * 25) })
+  return fetchJson<Product[]>(`/products?${query}`)
 }
 
-export async function getPosCustomers() {
-  return fetchJson<Customer[]>("/customers")
-}
 
-export async function checkout(payload: {
+export type CheckoutPayload = {
   customer_id: string | null
   items: Array<{ product_id: string; quantity: number }>
   discount_amount: string
   payment_method: PaymentMethod
   payment_reference: string | null
-}) {
-  return fetchJson<CheckoutResult>("/checkout", {
+}
+
+export async function postCheckout(payload: CheckoutPayload, key: string) {
+  const response = await sessionFetch(apiUrl("/checkout"), {
     method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": key },
     body: JSON.stringify(payload),
   })
+  if (!response.ok) throw new CheckoutRejection(await response.text(), response.status)
+  return receipt(response)
+}
+
+export class CheckoutRejection extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
+async function receipt(response: Response): Promise<CheckoutResult> {
+  const result = await response.json()
+  if (!result?.order_id || result.total_amount == null || !result.payment) {
+    throw new Error("Checkout confirmation is incomplete. Check the previous sale.")
+  }
+  return result
+}
+
+export async function getCheckoutReceipt(key: string) {
+  const response = await sessionFetch(apiUrl(`/checkout/operations/${key}`), {
+    credentials: "include", cache: "no-store",
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error("Unable to verify the previous sale.")
+  return receipt(response)
 }

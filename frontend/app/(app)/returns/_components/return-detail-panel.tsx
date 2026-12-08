@@ -11,14 +11,12 @@ import type { ReturnDetail } from "@/app/(app)/returns/_lib/return-types"
 
 type ReturnDetailPanelProps = {
   returnDetail: ReturnDetail | null
-  productNameById: Map<string, string>
   loading: boolean
   error: string | null
 }
 
 export function ReturnDetailPanel({
   returnDetail,
-  productNameById,
   loading,
   error,
 }: ReturnDetailPanelProps) {
@@ -126,7 +124,7 @@ export function ReturnDetailPanel({
               {returnDetail.items.map((item) => (
                 <tr key={item.id} className="bg-card">
                   <td className="px-4 py-3 font-medium">
-                    {productNameById.get(item.product_id) ?? "Product"}
+                    {item.product_name ?? "Product"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {item.quantity}

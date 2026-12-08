@@ -44,10 +44,9 @@ def tenant_session(actor, session_factory=None) -> Session:
     db = session_factory()
 
     def bind_on_begin(session, transaction, connection):
-        connection.execute(text("SELECT set_config('app.actor_id', :actor_id, true)"),
-                           {"actor_id": str(actor.id)})
-        connection.execute(text("SELECT set_config('app.business_id', :business_id, true)"),
-                           {"business_id": str(actor.business_id)})
+        connection.execute(text("SELECT set_config('app.actor_id', :actor_id, true), "
+                                "set_config('app.business_id', :business_id, true)"),
+                           {"actor_id": str(actor.id), "business_id": str(actor.business_id)})
 
     event.listen(db, "after_begin", bind_on_begin)
     return db

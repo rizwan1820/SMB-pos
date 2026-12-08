@@ -32,6 +32,7 @@ import {
 export default function CustomersPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(0)
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [saving, setSaving] = useState(false)
   const [archivingId, setArchivingId] = useState<string | null>(null)
@@ -46,6 +47,7 @@ export default function CustomersPage() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
+      setPage(0)
       setDebouncedSearch(search)
     }, 250)
 
@@ -53,8 +55,8 @@ export default function CustomersPage() {
   }, [search])
 
   const customersQuery = useQuery({
-    queryKey: ["customers", { search: debouncedSearch }],
-    queryFn: () => getCustomers(debouncedSearch),
+    queryKey: ["customers", { search: debouncedSearch, page }],
+    queryFn: () => getCustomers(debouncedSearch, page),
   })
   const customers = customersQuery.data ?? []
   const error =
@@ -165,6 +167,11 @@ export default function CustomersPage() {
             </div>
           ) : null}
 
+          <div className="flex items-center gap-2">
+            <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span>Page {page + 1}</span>
+            <Button variant="outline" disabled={customersQuery.data?.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>
           <CustomerTable
             customers={customers}
             loading={customersQuery.isLoading}

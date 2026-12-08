@@ -1,3 +1,4 @@
+from app.models.product import Product
 from decimal import Decimal, ROUND_HALF_UP
 from importlib import import_module
 
@@ -5,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
+from app.services.stock_guard import lock_products
 from app.database.tenant_context import tenant_session
 from app.models.inventory_movement import InventoryMovement
 from app.models.invoice import Invoice
@@ -105,14 +107,14 @@ def return_detail_response(return_record, return_items, refund, order, invoice):
     return response
 
 
-def get_returns(current_user):
+def get_returns(current_user, limit=25, offset=0):
     db = tenant_session(current_user)
 
     try:
         returns = (
             db.query(Return)
             .filter(Return.business_id == current_user.business_id)
-            .order_by(Return.created_at.desc())
+            .order_by(Return.created_at.desc(), Return.id).limit(limit).offset(offset)
             .all()
         )
 
@@ -169,8 +171,9 @@ def get_return(return_id, current_user):
             )
 
         return_items = (
-            db.query(ReturnItem)
-            .filter(ReturnItem.return_id == return_record.id)
+            db.query(ReturnItem, Product.name)
+            .outerjoin(Product, (Product.id == ReturnItem.product_id) & (Product.business_id == ReturnItem.business_id))
+            .filter(ReturnItem.return_id == return_record.id, ReturnItem.business_id == current_user.business_id)
             .all()
         )
 
@@ -213,13 +216,16 @@ def get_return(return_id, current_user):
             .first()
         )
 
-        return return_detail_response(
+        result = return_detail_response(
             return_record,
-            return_items,
+            [item for item, _ in return_items],
             refund,
             order,
             invoice,
         )
+        for line, (_, name) in zip(result["items"], return_items):
+            line["product_name"] = name
+        return result
 
     finally:
         db.close()
@@ -321,8 +327,10 @@ def create_return(return_data, current_user):
             db.query(OrderItem)
             .filter(
                 OrderItem.id.in_(order_item_ids),
+                OrderItem.business_id == current_user.business_id,
                 OrderItem.order_id == order.id,
             )
+            .order_by(OrderItem.id)
             .with_for_update()
             .all()
         )
@@ -337,6 +345,9 @@ def create_return(return_data, current_user):
                 status_code=400,
                 detail="Return item does not belong to this order",
             )
+
+        if return_data.restock:
+            lock_products(db, current_user.business_id, (line.product_id for line in order_items))
 
         returned_rows = (
             db.query(
@@ -488,19 +499,15 @@ def create_return(return_data, current_user):
 
         db.add(refund)
 
+        db.flush()
+        stored_items = {
+            item.id: item for item in db.query(ReturnItem).filter(
+                ReturnItem.business_id == current_user.business_id, ReturnItem.return_id == return_record.id
+            ).populate_existing().all()
+        }
+        result = return_response(return_record, [stored_items[item.id] for item in return_items], refund)
         db.commit()
-
-        db.refresh(return_record)
-        db.refresh(refund)
-
-        for item in return_items:
-            db.refresh(item)
-
-        return return_response(
-            return_record,
-            return_items,
-            refund,
-        )
+        return result
 
     except HTTPException:
         db.rollback()

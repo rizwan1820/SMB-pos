@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.auth.admin_policy import ADMIN_PERMISSIONS, audit_admin, lock_tenant_and_authorize, role_grants
+from app.auth.admin_policy import ADMIN_PERMISSIONS, OWNER_MANAGED_PERMISSIONS, audit_admin, lock_tenant_and_authorize, role_grants
 from app.database.tenant_context import tenant_session
 from app.models.permission import Permission
 from app.models.role import Role
@@ -43,8 +43,8 @@ def create_role(payload, actor):
     try:
         _, actor_role, actor_grants = lock_tenant_and_authorize(db, actor, "roles.manage")
         requested = _validated_grants(payload.permission_names, actor_grants)
-        if not actor_role.is_owner and "pos.checkout" in requested:
-            raise HTTPException(status_code=403, detail="Only Owners may grant checkout")
+        if not actor_role.is_owner and requested & OWNER_MANAGED_PERMISSIONS:
+            raise HTTPException(status_code=403, detail="Only Owners may grant protected permissions")
         name = payload.name.strip()
         if not name or name.casefold() == "owner":
             raise HTTPException(status_code=400, detail="Invalid role name")
@@ -84,8 +84,8 @@ def update_role(role_id, payload, actor):
         if not actor_role.is_owner and not existing <= actor_grants:
             raise HTTPException(status_code=403, detail="Protected role")
         requested = _validated_grants(payload.permission_names, actor_grants)
-        if not actor_role.is_owner and ("pos.checkout" in requested) != ("pos.checkout" in existing):
-            raise HTTPException(status_code=403, detail="Only Owners may grant checkout")
+        if not actor_role.is_owner and (requested ^ existing) & OWNER_MANAGED_PERMISSIONS:
+            raise HTTPException(status_code=403, detail="Only Owners may change protected permissions")
         name = payload.name.strip()
         if not name or name.casefold() == "owner":
             raise HTTPException(status_code=400, detail="Invalid role name")
@@ -152,5 +152,5 @@ def get_admin_permissions_in_transaction(db, actor):
     own = role_grants(db, actor.business_id, actor.role_id)
     can_grant = own & ADMIN_PERMISSIONS
     if not db.query(Role.is_owner).filter(Role.business_id == actor.business_id, Role.id == actor.role_id).scalar():
-        can_grant.discard("pos.checkout")
+        can_grant.difference_update(OWNER_MANAGED_PERMISSIONS)
     return {"available": sorted(ADMIN_PERMISSIONS), "grantable": sorted(can_grant)}

@@ -8,6 +8,11 @@ from alembic import context
 from app.database.base import Base
 from app.database.m0_test_guard import M0GuardError, check_url, load_test_settings, verify_connection
 from app.database.m0_runner_guard import require_runner, runner_url, verify_runner
+from app.database.local_benchmark_guard import (
+    MIGRATOR,
+    check_local_url,
+    verify_local_connection,
+)
 import app.models  # noqa: F401
 
 # this is the Alembic Config object, which provides
@@ -20,6 +25,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 def approved_m0_url() -> str:
+    if os.getenv("LOCAL_BENCHMARK_MODE") == "1":
+        raw_url = os.getenv("LOCAL_BENCHMARK_MIGRATOR_URL", "")
+        check_local_url(raw_url, MIGRATOR)
+        return raw_url
+
     if os.getenv("M0_RUNNER_TEST_MODE") == "1":
         require_runner()
         database = os.getenv("M0_RUNNER_DATABASE")
@@ -53,6 +63,9 @@ def run_migrations_offline() -> None:
     script output.
 
     """
+    if os.getenv("LOCAL_BENCHMARK_MODE") == "1":
+        raise M0GuardError("Local benchmark requires online verification")
+
     context.configure(
         url=approved_m0_url(),
         target_metadata=target_metadata,
@@ -73,12 +86,16 @@ def run_migrations_online() -> None:
     """
     raw_url = approved_m0_url()
     runner = os.getenv("M0_RUNNER_TEST_MODE") == "1"
-    if runner:
+    local = os.getenv("LOCAL_BENCHMARK_MODE") == "1"
+
+    if local:
+        verify_local_connection(raw_url, MIGRATOR)
+    elif runner:
         verify_runner(raw_url, database=os.environ["M0_RUNNER_DATABASE"], role="m0_migrator")
     else:
         verify_connection(raw_url, "smb_pos_m0_migrator")
     engine = create_engine(make_url(raw_url).set(drivername="postgresql+psycopg"),
-                           connect_args={"sslmode": "disable" if runner else "require", "connect_timeout": 8})
+                           connect_args={"sslmode": "disable" if (runner or local) else "require", "connect_timeout": 8})
     try:
         with engine.connect() as connection:
             context.configure(

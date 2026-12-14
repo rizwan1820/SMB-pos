@@ -48,30 +48,31 @@ def create_customer(customer, current_user):
 
 
 def get_customers_for_business(current_user, search=None, limit=25, offset=0, active_only=False):
+    with tenant_session(current_user) as db:
+        return customers_in_transaction(
+            db, current_user, search=search, limit=limit, offset=offset, active_only=active_only
+        )
+
+
+def customers_in_transaction(db, current_user, search=None, limit=25, offset=0, active_only=False):
     business_id = current_user.business_id
-    db = tenant_session(current_user)
+    query = db.query(Customer).filter(Customer.business_id == business_id)
 
-    try:
-        query = db.query(Customer).filter(Customer.business_id == business_id)
-
-        if active_only:
-            query = query.filter(Customer.status != "archived")
-        if search:
-            search_value = f"%{search}%"
-            query = query.filter(
-                or_(
-                    Customer.name.ilike(search_value),
-                    Customer.phone.ilike(search_value),
-                    Customer.email.ilike(search_value)
-                )
+    if active_only:
+        query = query.filter(Customer.status != "archived")
+    if search:
+        search_value = f"%{search}%"
+        query = query.filter(
+            or_(
+                Customer.name.ilike(search_value),
+                Customer.phone.ilike(search_value),
+                Customer.email.ilike(search_value)
             )
+        )
 
-        if limit is not None:
-            query = query.order_by(Customer.name, Customer.id).limit(limit).offset(offset)
-        return query.all()
-
-    finally:
-        db.close()
+    if limit is not None:
+        query = query.order_by(Customer.name, Customer.id).limit(limit).offset(offset)
+    return query.all()
 
 
 def get_customer(customer_id, current_user):

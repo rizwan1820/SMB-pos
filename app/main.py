@@ -9,11 +9,19 @@ FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
 app = FastAPI()
 
+
+@app.middleware("http")
+async def dashboard_no_store(request, call_next):
+    response = await call_next(request)
+    if request.url.path.rstrip("/") in {"/workspace/bootstrap", "/reports/dashboard"}:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", FRONTEND_URL],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization", "Idempotency-Key"],
 )
 

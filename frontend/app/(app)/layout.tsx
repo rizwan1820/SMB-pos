@@ -9,11 +9,14 @@ import { QueryProvider } from "@/components/query-provider"
 import { WorkspaceIdentity } from "@/components/workspace-identity"
 import {
   actorScope,
+  cookieGeneration,
   isSessionChangeStorageEvent,
   isSessionTransitionActive,
   retireCache,
   SESSION_CHANGE_EVENT,
 } from "@/components/session-cache"
+
+import type { DashboardReport } from "@/app/(app)/reports/_lib/report-types"
 
 type AppUser = {
   id: string
@@ -26,15 +29,21 @@ type AppUser = {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
+  const initialPath = useRef(pathname)
+  const [initialDashboard, setInitialDashboard] = useState<DashboardReport | null>(null)
+  const [dashboardAllowed, setDashboardAllowed] = useState<boolean | undefined>(undefined)
   const rootCache = useQueryClient()
   const requestGeneration = useRef(0)
   const actorRef = useRef<AppUser | null>(null)
   const [user, setUser] = useState<AppUser | null>(null)
+  const [verifiedCookies, setVerifiedCookies] = useState("")
   const [scope, setScope] = useState<string | null>(null)
 
   const clearSession = useCallback(() => {
     requestGeneration.current++
     actorRef.current = null
+    setInitialDashboard(null)
+    setDashboardAllowed(undefined)
     setUser(null)
     setScope(null)
     void retireCache(rootCache)
@@ -44,7 +53,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     let active = true
     let inFlight: { request: number; controller: AbortController } | null = null
     const requestRef = requestGeneration
-    const verify = async () => {
+    const verify = async (initial = false) => {
       if (isSessionTransitionActive()) {
         inFlight?.controller.abort()
         inFlight = null
@@ -58,15 +67,21 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       const controller = new AbortController()
       inFlight = { request, controller }
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/me`, {
-          credentials: "include",
-          cache: "no-store",
-          signal: controller.signal,
-        })
+        const cookies = cookieGeneration()
+        let bootstrap = initial && initialPath.current === "/dashboard"
+        const options = { credentials: "include", cache: "no-store", signal: controller.signal } as const
+        const api = process.env.NEXT_PUBLIC_API_URL
+        let response = await fetch(`${api}${bootstrap ? "/workspace/bootstrap" : "/me"}`, options)
+        if (bootstrap && response.status >= 500) {
+          // A report outage must not prevent an independently verified workspace from opening.
+          bootstrap = false
+          response = await fetch(`${api}/me`, options)
+        }
         if (!response.ok) throw new Error("Session unavailable")
-        const actor: AppUser = await response.json()
+        const payload = await response.json()
+        const actor: AppUser = bootstrap ? payload.actor : payload
         if (!active || request !== requestGeneration.current) return
-        if (isSessionTransitionActive()) {
+        if (isSessionTransitionActive() || cookies !== cookieGeneration()) {
           clearSession()
           return
         }
@@ -82,9 +97,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
         if (!active || request !== requestGeneration.current) return
         const nameChanged = actorRef.current?.name !== actor.name
+        setVerifiedCookies(cookies)
         actorRef.current = actor
         if (changedActor || nameChanged) setUser(actor)
         if (changedActor) {
+          const allowed = bootstrap && !actor.is_platform_admin && payload.dashboard_allowed === true
+          setInitialDashboard(allowed ? payload.dashboard : null)
+          setDashboardAllowed(bootstrap ? allowed : undefined)
           setScope(`${verifiedScope}:${request}`)
         }
       } catch {
@@ -96,7 +115,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         if (inFlight?.request === request) inFlight = null
       }
     }
-    void verify()
+    void verify(true)
     const recheck = () => {
       if (document.visibilityState === "visible") void verify()
     }
@@ -146,10 +165,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen">
       <AppSidebar isPlatformAdmin={user.is_platform_admin} />
       <div className="flex flex-1 flex-col">
-        <AppHeader userName={user.name} onLogout={clearSession} />
+        <AppHeader userName={user.name} verifiedCookies={verifiedCookies} />
         <main className="flex-1 bg-background p-6">
           <WorkspaceIdentity.Provider value={user}>
-            <QueryProvider key={scope}>{children}</QueryProvider>
+            <QueryProvider key={scope} initialDashboard={initialDashboard} dashboardAllowed={dashboardAllowed}>{children}</QueryProvider>
           </WorkspaceIdentity.Provider>
         </main>
       </div>

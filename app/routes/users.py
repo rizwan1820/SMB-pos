@@ -1,15 +1,16 @@
 
 import os
 
-from app.auth.dependencies import get_authenticated_actor, get_current_user, get_optional_session_token, get_tenant_read
+from app.auth.dependencies import authenticated_read, get_session_token, get_authenticated_actor, get_current_user, get_optional_session_token, get_tenant_read
 from app.auth.session_revocation import revoke_request_session
-from app.auth.permissions import require_permission
+from app.auth.permissions import DashboardPermissionDenied, require_permission
 from app.auth.admin_policy import ADMIN_PERMISSIONS, role_grants
 from app.schemas.user import UserCreate
 from app.schemas.user import UserLogin
 from app.schemas.user import UserRoleUpdate
 from app.schemas.user import EmployeeInvite, EmployeeInviteActivation, EmployeeInviteCompletion
-from app.services import invitation_service, user_service
+from app.services import invitation_service, report_service, user_service
+from app.schemas.report import ReportRange
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from uuid import UUID
 
@@ -30,10 +31,15 @@ def create_user(
 
 @router.get("/users")
 def get_users(verified=Depends(require_permission("users.read")),
+              include_permissions: bool = False,
               limit: int = Query(default=50, ge=1, le=100),
               offset: int = Query(default=0, ge=0)):
     current_user, db = verified
-    return user_service.get_users_in_transaction(db, current_user, limit, offset)
+    users = user_service.get_users_in_transaction(db, current_user, limit, offset)
+    if include_permissions:
+        grants = role_grants(db, current_user.business_id, current_user.role_id) & ADMIN_PERMISSIONS
+        return {"users": users, "permissions": sorted(grants)}
+    return users
 
 
 @router.get("/users/seats")
@@ -100,6 +106,21 @@ def login(user: UserLogin, response: Response):
     return {
         "message": "Login successful"
     }
+
+@router.get("/workspace/bootstrap")
+def bootstrap_dashboard(response: Response, token: str = Depends(get_session_token)):
+    response.headers["Cache-Control"] = "private, no-store"
+    with authenticated_read(token) as (actor, db):
+        dashboard = None
+        if not actor.is_platform_admin:
+            get_current_user(actor)
+            try:
+                dashboard = report_service.dashboard_in_transaction(db, ReportRange.today, None, None, actor)
+            except DashboardPermissionDenied:
+                pass  # Dashboard denial must not deny the verified workspace.
+        return {"actor": user_service.current_user_response(actor), "dashboard": dashboard,
+                "dashboard_allowed": dashboard is not None}
+
 
 @router.get("/me")
 def get_me(current_user = Depends(get_authenticated_actor)):

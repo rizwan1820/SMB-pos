@@ -15,36 +15,42 @@ def get_products_for_business(
     category_id=None,
     status=None, limit=25, offset=0
 ):
+    with tenant_session(current_user) as db:
+        return products_in_transaction(
+            db, current_user, search=search, category_id=category_id, status=status, limit=limit, offset=offset
+        )
+
+
+def products_in_transaction(
+    db, current_user,
+    search=None,
+    category_id=None,
+    status=None, limit=25, offset=0
+):
     business_id = current_user.business_id
-    db = tenant_session(current_user)
+    query = db.query(Product).filter(Product.business_id == business_id)
 
-    try:
-        query = db.query(Product).filter(Product.business_id == business_id)
-
-        if search:
-            search_value = f"%{search}%"
-            query = query.filter(
-                or_(
-                    Product.name.ilike(search_value),
-                    Product.sku.ilike(search_value),
-                    Product.barcode == search
-                )
+    if search:
+        search_value = f"%{search}%"
+        query = query.filter(
+            or_(
+                Product.name.ilike(search_value),
+                Product.sku.ilike(search_value),
+                Product.barcode == search
             )
+        )
 
-        if category_id:
-            query = query.filter(Product.category_id == category_id)
+    if category_id:
+        query = query.filter(Product.category_id == category_id)
 
-        if status:
-            query = query.filter(Product.status == status)
+    if status:
+        query = query.filter(Product.status == status)
 
-        if limit is not None:
-            if search:
-                query = query.order_by((Product.barcode == search).desc().nullslast())
-            query = query.order_by(Product.name, Product.id).limit(limit).offset(offset)
-        return query.all()
-
-    finally:
-        db.close()
+    if limit is not None:
+        if search:
+            query = query.order_by((Product.barcode == search).desc().nullslast())
+        query = query.order_by(Product.name, Product.id).limit(limit).offset(offset)
+    return query.all()
 
 
 def create_product(product, current_user):

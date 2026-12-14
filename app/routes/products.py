@@ -3,7 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_tenant_read
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.services import product_service
 
@@ -18,10 +18,11 @@ def get_products(
     search: Optional[str] = Query(default=None),
     category_id: Optional[UUID] = Query(default=None),
     status: Optional[str] = Query(default=None),
-    current_user=Depends(get_current_user)
+    verified=Depends(get_tenant_read, scope="function")
 ):
-    return product_service.get_products_for_business(
-        current_user,
+    actor, db = verified
+    return product_service.products_in_transaction(
+        db, actor,
         limit=limit, offset=offset,
         search=search,
         category_id=category_id,

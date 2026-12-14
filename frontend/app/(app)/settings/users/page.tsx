@@ -58,20 +58,23 @@ export default function UsersPage() {
 
   useEffect(() => {
     let active = true
-    Promise.all([
-      request<User[]>("/users?limit=25&offset=0"),
-      request<Seats>("/users/seats"),
-      request<Access>("/me/permissions").then(async (grants) => {
-        if (!active) return []
-        setAccess(grants.permissions)
-        return grants.permissions.includes("roles.read") ? request<Role[]>("/roles") : []
-      }),
-    ])
-      .then(([people, capacity, roleList]) => {
-        if (active) { setUsers(people); setRoles(roleList); setSeats(capacity) }
+    const failed = (err: unknown) => {
+      if (active) setError(err instanceof Error ? err.message : "Unable to load users")
+    }
+    void request<Seats>("/users/seats").then(capacity => {
+      if (active) setSeats(capacity)
+    }).catch(failed)
+    void request<Access & { users: User[] }>("/users?limit=25&offset=0&include_permissions=true")
+      .then(result => {
+        if (!active) return
+        setUsers(result.users)
+        setAccess(result.permissions)
+        setLoading(false)
+        if (result.permissions.includes("roles.read")) {
+          void request<Role[]>("/roles").then(items => { if (active) setRoles(items) }).catch(failed)
+        }
       })
-      .catch((err) => { if (active) setError(err instanceof Error ? err.message : "Unable to load users") })
-      .finally(() => { if (active) setLoading(false) })
+      .catch(err => { failed(err); if (active) setLoading(false) })
     return () => { active = false }
   }, [])
 
@@ -129,7 +132,7 @@ export default function UsersPage() {
           <td className="px-4 py-3 font-medium">{user.name}</td>
           <td className="px-4 py-3">{user.email ?? "—"}</td>
           <td className="px-4 py-3">{user.designation ?? "—"}</td>
-          <td className="px-4 py-3">{canAssign && canReadRoles && user.status === "active" ? <select aria-label={`Role for ${user.name}`} className="rounded-md border bg-background px-2 py-1" value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</select> : user.role ?? "—"}</td>
+          <td className="px-4 py-3">{canAssign && canReadRoles && roles.length > 0 && user.status === "active" ? <select aria-label={`Role for ${user.name}`} className="rounded-md border bg-background px-2 py-1" value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</select> : user.role ?? "—"}</td>
           <td className="px-4 py-3 capitalize">{user.status}</td><td className="px-4 py-3">{new Date(user.created_at).toLocaleDateString()}</td>
           <td className="px-4 py-3"><Button size="sm" variant="outline" disabled={!canDeactivate || user.status !== "active" || busy === user.id} onClick={() => setConfirmUser(user)}>Deactivate</Button></td>
         </tr>)}</tbody></table></div>

@@ -7,7 +7,12 @@ from dotenv import load_dotenv
 from supabase import ClientOptions, create_client
 
 
-load_dotenv()
+if os.getenv("LOCAL_BENCHMARK_MODE") == "1":
+    from app.database.local_benchmark_guard import validate_local_auth
+
+    validate_local_auth()
+else:
+    load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")

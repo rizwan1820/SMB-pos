@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
@@ -38,11 +38,16 @@ class VerifiedReadBudgetTests(unittest.TestCase):
         for model in (Business, Role, Permission, RolePermission, Profile, AppSession, Product, InventoryMovement, Order, OrderItem, Refund):
             model.__table__.create(engine)
         factory = sessionmaker(engine)
-        user, business, role = uuid4(), uuid4(), uuid4()
-        token = synthetic_token(str(uuid4()))
+        user = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1")
+        business = UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2")
+        role = UUID("cccccccc-cccc-4ccc-8ccc-ccccccccccc3")
+        token = synthetic_token(str(UUID("dddddddd-dddd-4ddd-8ddd-ddddddddddd4")))
         with factory.begin() as db:
-            permission = uuid4()
+            permission = UUID("ffffffff-ffff-4fff-8fff-fffffffffff5")
             db.add_all([Permission(id=permission, name="users.read"), RolePermission(business_id=business, role_id=role, permission_id=permission)])
+            dashboard_permission = UUID("ffffffff-ffff-4fff-8fff-fffffffffff6")
+            db.add_all([Permission(id=dashboard_permission, name="report.dashboard"),
+                        RolePermission(business_id=business, role_id=role, permission_id=dashboard_permission)])
             db.add_all([Business(id=business, name="Test"), Role(id=role, business_id=business, name="Test"),
                         Profile(id=user, business_id=business, role_id=role, name="Test", status="active")])
         checkouts, releases, sql = [], [], []
@@ -58,14 +63,34 @@ class VerifiedReadBudgetTests(unittest.TestCase):
         with patch.object(dependencies, "SessionLocal", factory), patch.object(session_revocation, "SessionLocal", factory), \
              patch.object(dependencies, "new_auth_client") as provider, TestClient(app) as client:
             provider.return_value.auth.get_user.side_effect = verify
-            for path, budget in [("/me", 4), ("/reports/dashboard", 5), ("/users", 6), ("/me/permissions", 5)]:
+            replies = {}
+            for path, budget in [("/me", 4), ("/workspace/bootstrap", 6), ("/reports/dashboard", 6), ("/users", 6), ("/users?include_permissions=true", 7), ("/me/permissions", 5)]:
                 checkouts.clear()
                 releases.clear()
                 sql.clear()
                 response = client.get(path, headers={"Authorization": "Bearer " + token})
                 self.assertEqual(response.status_code, 200, response.text)
+                replies[path] = response.json()
+                if "include_permissions" in path:
+                    self.assertEqual(response.json()["permissions"], ["report.dashboard", "users.read"])
+                    self.assertEqual(len(response.json()["users"]), 1)
                 self.assertEqual((len(checkouts), len(releases), len(sql)), (2, 2, budget))
+            self.assertEqual(replies["/workspace/bootstrap"],
+                             {"actor": replies["/me"], "dashboard": replies["/reports/dashboard"], "dashboard_allowed": True})
             self.assertEqual(client.get("/roles", headers={"Authorization": "Bearer " + token}).status_code, 403)
             with factory.begin() as db:
                 db.get(Profile, user).is_platform_admin = True
             self.assertEqual(client.get("/reports/dashboard", headers={"Authorization": "Bearer " + token}).status_code, 403)
+            platform = client.get("/workspace/bootstrap", headers={"Authorization": "Bearer " + token})
+            self.assertEqual(platform.status_code, 200)
+            self.assertIsNone(platform.json()["dashboard"])
+            self.assertTrue(platform.json()["actor"]["is_platform_admin"])
+            self.assertIn("no-store", platform.headers["cache-control"])
+
+            with factory.begin() as db:
+                db.get(Profile, user).session_epoch += 1
+            self.assertEqual(client.get("/workspace/bootstrap", headers={"Authorization": "Bearer " + token}).status_code, 401)
+            with patch.object(dependencies, "is_revoked", return_value=True):
+                provider.reset_mock()
+                self.assertEqual(client.get("/workspace/bootstrap", headers={"Authorization": "Bearer " + token}).status_code, 401)
+                provider.assert_not_called()

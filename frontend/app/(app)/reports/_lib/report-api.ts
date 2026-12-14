@@ -46,10 +46,20 @@ async function fetchJson<T>(endpoint: string): Promise<T> {
   return response.json()
 }
 
-export function getDashboardReport(rangeState: DateRangeState) {
-  return fetchJson<DashboardReport>(
-    `/reports/dashboard?${reportQuery(rangeState)}`
-  )
+export class DashboardPermissionError extends Error {
+  constructor() { super("You do not have permission to view the dashboard.") }
+}
+
+export async function getDashboardReport(rangeState: DateRangeState, signal?: AbortSignal): Promise<DashboardReport> {
+  const response = await sessionFetch(apiUrl(`/reports/dashboard?${reportQuery(rangeState)}`), {
+    credentials: "include", cache: "no-store", signal,
+  })
+  if (response.status === 403) {
+    await response.text()
+    throw new DashboardPermissionError()
+  }
+  if (!response.ok) throw new Error(await response.text() || "Dashboard unavailable")
+  return response.json()
 }
 
 export function getSalesReport(rangeState: DateRangeState, page: number) {

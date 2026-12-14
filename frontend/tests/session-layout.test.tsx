@@ -9,7 +9,7 @@ const router = { replace }
 const clear = vi.fn()
 const cancelQueries = vi.fn(async () => undefined)
 const queryClient = { clear, cancelQueries }
-let currentPath = "/dashboard"
+let currentPath = "/customers"
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_API_URL", "http://localhost:8001")
   vi.stubGlobal("fetch", vi.fn())
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
-  currentPath = "/dashboard"
+  currentPath = "/customers"
   container = document.createElement("div")
   document.body.append(container)
   root = createRoot(container)
@@ -223,4 +223,16 @@ it("does not revalidate the workspace for ordinary page navigation", async () =>
   await settleSession()
   expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1)
   expect(container.textContent).toContain("Products")
+})
+
+it("bootstraps the dashboard once and uses fresh /me on focus", async () => {
+  currentPath = "/dashboard"
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ actor: actorA, dashboard: { order_count: 1 } }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/workspace\/bootstrap$/)
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(actorA))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(vi.mocked(fetch).mock.calls[1][0]).toMatch(/\/me$/)
 })

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, true
 
 from app.database.tenant_context import tenant_session
+from app.auth.permissions import DashboardPermissionDenied, has_permission
 from app.models.customer import Customer
 from app.models.inventory_movement import InventoryMovement
 from app.models.order import Order
@@ -143,6 +144,8 @@ def get_dashboard(range_name, start_date, end_date, current_user):
 
 
 def dashboard_in_transaction(db, range_name, start_date, end_date, current_user):
+    if not has_permission(db, current_user, "report.dashboard"):
+        raise DashboardPermissionDenied()
     start_at, end_at = resolve_date_range(
         range_name,
         start_date,

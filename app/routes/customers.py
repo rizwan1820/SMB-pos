@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_tenant_read
 from app.schemas.customer import CustomerCreate, CustomerUpdate
 from app.services import customer_service
 
@@ -27,10 +27,11 @@ def get_customers(
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     search: str | None = Query(default=None),
-    current_user=Depends(get_current_user)
+    verified=Depends(get_tenant_read, scope="function")
 ):
-    return customer_service.get_customers_for_business(
-        current_user,
+    actor, db = verified
+    return customer_service.customers_in_transaction(
+        db, actor,
         limit=limit, offset=offset, active_only=active_only,
         search=search
     )

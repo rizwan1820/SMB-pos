@@ -1,7 +1,8 @@
 "use client"
 
 import { useQuery } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useDashboardAccess } from "@/components/query-provider"
 import {
   AlertTriangle,
   Banknote,
@@ -22,12 +23,28 @@ import { KpiGrid } from "@/app/(app)/reports/_components/kpi-grid"
 import {
   formatMoney,
   getDashboardReport,
+  DashboardPermissionError,
 } from "@/app/(app)/reports/_lib/report-api"
 import type { DateRangeState } from "@/app/(app)/reports/_lib/report-types"
 
 const today = new Date().toISOString().slice(0, 10)
 
 export default function DashboardPage() {
+  const access = useDashboardAccess()
+  return access.denied ? <DashboardDenied /> : <DashboardContent />
+}
+
+function DashboardDenied() {
+  return (
+    <section aria-labelledby="dashboard-denied-title" className="space-y-4">
+      <h1 id="dashboard-denied-title" className="text-2xl font-semibold">Dashboard access unavailable</h1>
+      <p role="status">You do not have permission to view the dashboard. Use the navigation to access your authorized modules.</p>
+    </section>
+  )
+}
+
+function DashboardContent() {
+  const access = useDashboardAccess()
   const [rangeState, setRangeState] = useState<DateRangeState>({
     range: "today",
     startDate: today,
@@ -37,11 +54,14 @@ export default function DashboardPage() {
     rangeState.range !== "custom" ||
     Boolean(rangeState.startDate && rangeState.endDate)
   const dashboardQuery = useQuery({
-    queryKey: ["dashboard", rangeState],
-    queryFn: () => getDashboardReport(rangeState),
-    enabled: hasValidRange,
+    queryKey: ["dashboard", rangeState.range === "today" ? "today" : rangeState],
+    queryFn: ({ signal }) => getDashboardReport(rangeState, signal),
+    enabled: hasValidRange && !access.denied,
+    retry: (count, error) => !(error instanceof DashboardPermissionError) && count < 1,
   })
-  const report = dashboardQuery.data ?? null
+  const denied = access.denied || dashboardQuery.error instanceof DashboardPermissionError
+  useEffect(() => { if (denied && !access.denied) access.deny() }, [denied, access])
+  const report = denied ? null : dashboardQuery.data ?? null
   const error =
     dashboardQuery.error instanceof Error ? dashboardQuery.error.message : null
 
@@ -86,6 +106,8 @@ export default function DashboardPage() {
     ],
     [report]
   )
+
+  if (denied) return <DashboardDenied />
 
   return (
     <main className="space-y-5">

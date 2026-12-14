@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { beginSessionTransition, endSessionTransition, retireCache } from "@/components/session-cache"
+import { beginSessionTransition, endSessionTransition, retireCache, markLoginAttempt, isSessionTransitionActive, withSessionCookieLock } from "@/components/session-cache"
 import { Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -31,38 +31,46 @@ export default function LoginPage() {
     setLoading(true)
     setError(null)
 
-    let transition: string | null = null
     try {
-      // Other tabs stay hidden until the cookie transition completes.
-      transition = beginSessionTransition()
-      await retireCache(queryClient)
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/login`,
-        {
-          method: "POST",
-          credentials: "include",
-          signal: AbortSignal.timeout(30_000),
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email,
-            password,
-          }),
+      await withSessionCookieLock(async () => {
+        if (isSessionTransitionActive()) {
+          setError("Finish the pending session change before signing in.")
+          return
         }
-      )
+        const transition = beginSessionTransition()
+        try {
+          markLoginAttempt(transition)
+          await retireCache(queryClient)
+          const response = await fetch(
+            `${process.env.NEXT_PUBLIC_API_URL}/login`,
+            {
+              method: "POST",
+              credentials: "include",
+              signal: AbortSignal.timeout(30_000),
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                email,
+                password,
+              }),
+            }
+          )
 
-      if (!response.ok) {
-        setError("Invalid email or password.")
-        return
-      }
+          if (!response.ok) {
+            setError("Invalid email or password.")
+            return
+          }
 
-      // The guarded layout verifies /me before showing content and routes admins.
-      router.push("/dashboard")
+          router.push("/dashboard")
+        } finally {
+          endSessionTransition(transition)
+        }
+      })
     } catch {
-      setError("Unable to sign in. Check your connection and try again.")
+      setError(navigator.locks ? "Unable to sign in. Check your connection and try again." :
+        "Open the POS over HTTPS or localhost in a browser that supports Web Locks.")
     } finally {
-      if (transition) endSessionTransition(transition)
       setLoading(false)
     }
   }

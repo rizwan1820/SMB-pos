@@ -1,45 +1,11 @@
 "use client"
 
-import { Loader2, User } from "lucide-react"
-import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { User } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { notifySessionChange } from "@/components/session-cache"
+import { useLogout } from "@/components/logout-boundary"
 
-export function AppHeader({
-  userName,
-  onLogout,
-}: {
-  userName: string
-  onLogout: () => void
-}) {
-  const router = useRouter()
-  const [loggingOut, setLoggingOut] = useState(false)
-
-  async function handleLogout() {
-    setLoggingOut(true)
-
-    try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/logout`,
-        {
-          method: "POST",
-          credentials: "include",
-        }
-      )
-
-      if (!response.ok) {
-        setLoggingOut(false)
-        return
-      }
-
-      onLogout()
-      notifySessionChange()
-      router.push("/login")
-    } catch {
-      setLoggingOut(false)
-    }
-  }
+export function AppHeader({ userName, verifiedCookies }: { userName: string; verifiedCookies: string }) {
+  const logout = useLogout()
 
   return (
     <header className="flex h-16 items-center justify-between border-b bg-card px-6">
@@ -56,10 +22,7 @@ export function AppHeader({
           {userName}
         </span>
 
-        <Button onClick={handleLogout} disabled={loggingOut}>
-          {loggingOut ? (
-            <Loader2 className="animate-spin" aria-hidden="true" />
-          ) : null}
+        <Button onClick={() => logout(verifiedCookies)}>
           Logout
         </Button>
       </div>

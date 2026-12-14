@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { Feedback } from "@/components/ui/feedback"
 
 import { useQuery } from "@tanstack/react-query"
@@ -22,11 +23,7 @@ import {
 } from "@/components/ui/card"
 import { DateRangeFilter } from "@/app/(app)/reports/_components/date-range-filter"
 import { KpiGrid } from "@/app/(app)/reports/_components/kpi-grid"
-import {
-  formatMoney,
-  getDashboardReport,
-  DashboardPermissionError,
-} from "@/app/(app)/reports/_lib/report-api"
+import { getDashboardReport, DashboardPermissionError } from "@/app/(app)/reports/_lib/report-api"
 import type { DateRangeState } from "@/app/(app)/reports/_lib/report-types"
 
 const today = new Date().toISOString().slice(0, 10)
@@ -46,6 +43,7 @@ function DashboardDenied() {
 }
 
 function DashboardContent() {
+  const formatMoney = useMoneyFormatter()
   const access = useDashboardAccess()
   const [rangeState, setRangeState] = useState<DateRangeState>({
     range: "today",
@@ -71,7 +69,7 @@ function DashboardContent() {
     () => [
       {
         title: "Total Sales",
-        value: report ? formatMoney(report.total_sales) : "$0.00",
+        value: report ? formatMoney(report.total_sales) : formatMoney(0),
         description: "Completed orders",
         icon: Banknote,
       },
@@ -89,13 +87,13 @@ function DashboardContent() {
       },
       {
         title: "Returns/Refunds",
-        value: report ? formatMoney(report.total_refunds) : "$0.00",
+        value: report ? formatMoney(report.total_refunds) : formatMoney(0),
         description: "Completed refunds",
         icon: RotateCcw,
       },
       {
         title: "Average Order Value",
-        value: report ? formatMoney(report.average_order_value) : "$0.00",
+        value: report ? formatMoney(report.average_order_value) : formatMoney(0),
         description: "Sales divided by orders",
         icon: TrendingUp,
       },
@@ -106,7 +104,7 @@ function DashboardContent() {
         icon: AlertTriangle,
       },
     ],
-    [report]
+    [report, formatMoney]
   )
 
   if (denied) return <DashboardDenied />

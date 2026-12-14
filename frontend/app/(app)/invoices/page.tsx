@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 
 type InvoiceSummary = {
   id: string
@@ -88,12 +88,7 @@ function formatDate(value: string) {
   }).format(new Date(value))
 }
 
-function formatMoney(value: string | number, currency: string) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(Number(value))
-}
+import { formatMoney } from "@/lib/currency"
 
 function titleCase(value: string | null) {
   if (!value) {
@@ -125,12 +120,8 @@ export default function InvoicesPage() {
     queryKey: ["invoices", { search: debouncedSearch, startDate, endDate, page }],
     queryFn: () => getInvoices({ search: debouncedSearch, startDate, endDate, page }),
   })
-  const settingsQuery = useQuery({
-    queryKey: ["business-settings"],
-    queryFn: getBusinessSettings,
-  })
   const invoices = invoicesQuery.data ?? []
-  const currency = settingsQuery.data?.currency || "USD"
+  const { currency } = useWorkspaceIdentity()
   const error =
     invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null
 

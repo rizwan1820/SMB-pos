@@ -75,21 +75,7 @@ function apiUrl(endpoint: string) {
   return `${baseUrl}${endpoint}`
 }
 
-function formatMoney(value: string | number, currency: string) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-    }).format(0)
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amount)
-}
+import { formatMoney } from "@/lib/currency"
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -178,7 +164,7 @@ export default function InvoicePage() {
 
   const businessDisplayName =
     invoice.business.invoice_business_name || invoice.business.name
-  const currency = invoice.business.currency || "USD"
+  const currency = invoice.business.currency || ""
   const taxLabel = invoice.business.tax_label || "Tax"
 
   async function downloadPdf() {

@@ -61,18 +61,6 @@ function productPayload(form: ProductFormState) {
   }
 }
 
-export function formatCurrency(value: string | number) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "-"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
-}
 
 export async function getCategories() {
   return fetchJson<Category[]>("/categories")

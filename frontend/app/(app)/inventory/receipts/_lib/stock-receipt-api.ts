@@ -33,18 +33,7 @@ async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export function formatMoney(value: string | number, currency: string) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "-"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amount)
-}
+export { formatMoney } from "@/lib/currency"
 
 export function formatQuantity(value: string | number) {
   const quantity = Number(value)

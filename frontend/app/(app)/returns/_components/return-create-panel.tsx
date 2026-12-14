@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { NativeSelect } from "@/components/ui/native-select"
@@ -11,11 +12,7 @@ import { RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  formatDateTime,
-  formatMoney,
-  shortId,
-} from "@/app/(app)/returns/_lib/return-api"
+import { formatDateTime, shortId } from "@/app/(app)/returns/_lib/return-api"
 import type {
   OrderDetail,
   OrderSummary,
@@ -65,6 +62,7 @@ export function ReturnCreatePanel({
   onRefundReferenceChange,
   onSubmit,
 }: ReturnCreatePanelProps) {
+  const formatMoney = useMoneyFormatter()
   const formItemById = new Map(
     formItems.map((item) => [item.order_item_id, item])
   )

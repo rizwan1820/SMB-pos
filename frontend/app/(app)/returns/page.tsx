@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { Feedback } from "@/components/ui/feedback"
 
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
@@ -17,15 +18,7 @@ import {
 import { ReturnCreatePanel } from "@/app/(app)/returns/_components/return-create-panel"
 import { ReturnDetailPanel } from "@/app/(app)/returns/_components/return-detail-panel"
 import { ReturnsHistoryTable } from "@/app/(app)/returns/_components/returns-history-table"
-import {
-  createReturn,
-  getOrder,
-  getOrders,
-  getReturn,
-  getReturns,
-  formatMoney,
-  toNumber,
-} from "@/app/(app)/returns/_lib/return-api"
+import { createReturn, getOrder, getOrders, getReturn, getReturns, toNumber } from "@/app/(app)/returns/_lib/return-api"
 import type {
   OrderDetail,
   ReturnFormItem,
@@ -36,6 +29,7 @@ import type {
 type RefundMethod = "cash" | "card" | "other"
 
 export default function ReturnsPage() {
+  const formatMoney = useMoneyFormatter()
   const queryClient = useQueryClient()
   const [selectedOrderId, setSelectedOrderId] = useState("")
   const [selectedOrder, setSelectedOrder] = useState<OrderDetail | null>(null)

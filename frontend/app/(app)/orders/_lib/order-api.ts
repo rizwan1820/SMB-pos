@@ -34,18 +34,6 @@ async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export function formatMoney(value: string | number) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "$0.00"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
-}
 
 export function formatDateTime(value: string) {
   const date = new Date(value)

@@ -22,6 +22,7 @@ type AppUser = {
   id: string
   business_id: string
   role_id: string
+  currency: string
   name: string
   is_platform_admin: boolean
 }
@@ -97,9 +98,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         }
         if (!active || request !== requestGeneration.current) return
         const nameChanged = actorRef.current?.name !== actor.name
+        const currencyChanged = actorRef.current?.currency !== actor.currency
         setVerifiedCookies(cookies)
         actorRef.current = actor
-        if (changedActor || nameChanged) setUser(actor)
+        if (changedActor || nameChanged || currencyChanged) setUser(actor)
         if (changedActor) {
           const allowed = bootstrap && !actor.is_platform_admin && payload.dashboard_allowed === true
           setInitialDashboard(allowed ? payload.dashboard : null)

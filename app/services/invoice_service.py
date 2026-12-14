@@ -1,4 +1,5 @@
 from io import BytesIO
+from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 from xml.sax.saxutils import escape
@@ -27,8 +28,23 @@ from app.models.payment import Payment
 from app.models.product import Product
 
 
-def money_text(value, currency="USD"):
-    return f"{currency} {float(value):,.2f}"
+def money_text(value, currency):
+    if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or not currency.isupper():
+        return "\u2014"
+
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return "\u2014"
+
+    if not amount.is_finite():
+        return "\u2014"
+
+    if currency == "PKR":
+        sign = "-" if amount < 0 else ""
+        return f"{sign}Rs. {abs(amount):,.2f}"
+
+    return f"{currency} {amount:,.2f}"
 
 
 def date_text(value):
@@ -255,7 +271,7 @@ def generate_invoice_pdf(invoice_id: UUID, current_user):
     customer = invoice_data["customer"]
     payment = invoice_data["payment"]
     totals = invoice_data["totals"]
-    currency = business.get("currency") or "USD"
+    currency = business.get("currency")
     tax_label = business.get("tax_label") or "Tax"
     business_name = (
         business.get("invoice_business_name")

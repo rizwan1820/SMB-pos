@@ -46,8 +46,8 @@ class Business(Base):
     currency: Mapped[str] = mapped_column(
         String(3),
         nullable=False,
-        default="USD",
-        server_default="USD",
+        default="PKR",
+        server_default="PKR",
     )
 
     default_tax_rate: Mapped[Decimal] = mapped_column(

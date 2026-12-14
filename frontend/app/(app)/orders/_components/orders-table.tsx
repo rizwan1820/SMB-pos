@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { Table } from "@/components/ui/table"
@@ -7,11 +8,7 @@ import { Table } from "@/components/ui/table"
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
-import {
-  formatDateTime,
-  formatMoney,
-  shortOrderId,
-} from "@/app/(app)/orders/_lib/order-api"
+import { formatDateTime, shortOrderId } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderSummary } from "@/app/(app)/orders/_lib/order-types"
 
 type OrdersTableProps = {
@@ -27,6 +24,7 @@ export function OrdersTable({
   loading,
   onSelectOrder,
 }: OrdersTableProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">

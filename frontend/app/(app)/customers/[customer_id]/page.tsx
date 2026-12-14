@@ -21,14 +21,9 @@ import {
 import { getCustomerProfile } from "@/app/(app)/customers/_lib/customer-api"
 import { useQuery } from "@tanstack/react-query"
 import { CatalogPager } from "@/components/ui/catalog-pager"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 
-function formatMoney(value: string | number, currency: string) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(Number(value))
-}
+import { formatMoney } from "@/lib/currency"
 
 function formatDate(value: string | null) {
   if (!value) {
@@ -64,11 +59,10 @@ export default function CustomerProfilePage() {
     queryKey: ["customers", "profile", params.customer_id, orderPage, returnPage],
     queryFn: () => getCustomerProfile(params.customer_id, orderPage, returnPage),
   })
-  const settings = useQuery({ queryKey: ["business-settings"], queryFn: () => getBusinessSettings() })
-  const loading = history.isLoading || settings.isLoading
-  const error = history.error?.message || settings.error?.message
+  const loading = history.isLoading
+  const error = history.error?.message
   const profile = error ? undefined : history.data
-  const currency = settings.data?.currency || "USD"
+  const { currency } = useWorkspaceIdentity()
 
   return (
     <main className="space-y-5">

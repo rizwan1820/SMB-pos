@@ -4,7 +4,7 @@ import { Search } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import type { Product } from "@/app/(app)/pos/_lib/pos-types"
 
 type ProductPickerProps = {
@@ -22,6 +22,7 @@ export function ProductPicker({
   onSearchChange,
   onAddProduct,
 }: ProductPickerProps) {
+  const toMoney = useMoneyFormatter()
 
   return (
     <div className="space-y-4">

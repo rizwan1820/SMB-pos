@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import Dashboard from "../app/(app)/dashboard/page"
+import { WorkspaceIdentity } from "../components/workspace-identity"
 import { QueryProvider, useDashboardAccess } from "../components/query-provider"
 import type { DashboardReport } from "../app/(app)/reports/_lib/report-types"
 
@@ -11,11 +12,11 @@ const report: DashboardReport = { total_sales: "123.45", total_refunds: "0", net
 let root: Root
 let node: HTMLDivElement
 let client: QueryClient
-function Workspace() {
+function Workspace({ currency = "USD" }: { currency?: string }) {
   const queryClient = useQueryClient()
   useEffect(() => { client = queryClient }, [queryClient])
   const access = useDashboardAccess()
-  return <><a href="/products">Products</a><button onClick={access.deny}>Deny dashboard</button><Dashboard /></>
+  return <><a href="/products">Products</a><button onClick={access.deny}>Deny dashboard</button><WorkspaceIdentity.Provider value={{ id: "actor-a", business_id: "business-a", role_id: "role-a", currency }}><Dashboard /></WorkspaceIdentity.Provider></>
 }
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
 beforeEach(() => {
@@ -80,5 +81,23 @@ it("a new identity cannot inherit a previous authorized dashboard cache", async 
   await act(async () => root.render(<QueryProvider key="b" dashboardAllowed={false}><Workspace /></QueryProvider>))
   expect(node.textContent).not.toContain("123.45")
   expect(node.textContent).toContain("Dashboard access unavailable")
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it("refreshes monetary labels when the verified currency changes without another request", async () => {
+  await act(async () => root.render(
+    <QueryProvider dashboardAllowed initialDashboard={report}>
+      <Workspace currency="USD" />
+    </QueryProvider>
+  ))
+  expect(node.textContent).toContain("$123.45")
+
+  await act(async () => root.render(
+    <QueryProvider dashboardAllowed initialDashboard={report}>
+      <Workspace currency="PKR" />
+    </QueryProvider>
+  ))
+  expect(node.textContent).toContain("Rs. 123.45")
+  expect(node.textContent).not.toContain("$123.45")
   expect(fetch).not.toHaveBeenCalled()
 })

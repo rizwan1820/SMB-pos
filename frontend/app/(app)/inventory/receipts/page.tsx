@@ -33,7 +33,7 @@ import {
   StockReceiptListItem,
   todayDate,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-types"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 
 function freshReceiptForm(): StockReceiptFormState {
   return {
@@ -59,11 +59,10 @@ export default function StockReceiptsPage() {
   const [success, setSuccess] = useState<string | null>(null)
 
   const history = useQuery({ queryKey: ["inventory", "receipts", page], queryFn: () => getStockReceipts(page) })
-  const settings = useQuery({ queryKey: ["business-settings"], queryFn: getBusinessSettings })
   const receipts = history.data ?? []
-  const currency = settings.data?.currency || "USD"
+  const { currency } = useWorkspaceIdentity()
   const loadingInitial = history.isLoading
-  const error = history.error?.message ?? settings.error?.message
+  const error = history.error?.message
 
   async function viewReceipt(receipt: StockReceiptListItem) {
     setSelectedReceiptId(receipt.id)

@@ -1,16 +1,13 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 import { Feedback } from "@/components/ui/feedback"
 
 import { Table } from "@/components/ui/table"
 
 
-import {
-  formatDateTime,
-  formatMoney,
-  shortId,
-} from "@/app/(app)/returns/_lib/return-api"
+import { formatDateTime, shortId } from "@/app/(app)/returns/_lib/return-api"
 import type { ReturnDetail } from "@/app/(app)/returns/_lib/return-types"
 
 type ReturnDetailPanelProps = {
@@ -24,6 +21,7 @@ export function ReturnDetailPanel({
   loading,
   error,
 }: ReturnDetailPanelProps) {
+  const formatMoney = useMoneyFormatter()
   if (loading) {
     return (
       <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">

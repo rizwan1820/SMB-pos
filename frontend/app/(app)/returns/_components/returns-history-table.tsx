@@ -1,15 +1,12 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { Table } from "@/components/ui/table"
 
 
-import {
-  formatDateTime,
-  formatMoney,
-  shortId,
-} from "@/app/(app)/returns/_lib/return-api"
+import { formatDateTime, shortId } from "@/app/(app)/returns/_lib/return-api"
 import type { ReturnSummary } from "@/app/(app)/returns/_lib/return-types"
 
 type ReturnsHistoryTableProps = {
@@ -25,6 +22,7 @@ export function ReturnsHistoryTable({
   loading,
   onSelectReturn,
 }: ReturnsHistoryTableProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">

@@ -1,9 +1,7 @@
 "use client"
 
-import {
-  formatMoney,
-  formatQuantity,
-} from "@/app/(app)/reports/_lib/report-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { formatQuantity } from "@/app/(app)/reports/_lib/report-api"
 import type { ProductsReport } from "@/app/(app)/reports/_lib/report-types"
 import { ReportTable } from "@/app/(app)/reports/_components/report-table"
 
@@ -12,6 +10,7 @@ type ProductsSectionProps = {
 }
 
 export function ProductsSection({ report }: ProductsSectionProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 xl:grid-cols-2">

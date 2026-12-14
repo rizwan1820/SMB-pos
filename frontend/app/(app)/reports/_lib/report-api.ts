@@ -86,18 +86,6 @@ export function getInventoryReport(page: number) {
   return fetchJson<InventoryReport>(`/reports/inventory?limit=25&offset=${page * 25}`)
 }
 
-export function formatMoney(value: MoneyValue) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "$0.00"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
-}
 
 export function formatQuantity(value: MoneyValue) {
   const amount = Number(value)

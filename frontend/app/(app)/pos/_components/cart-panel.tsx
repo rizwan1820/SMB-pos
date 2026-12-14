@@ -8,7 +8,7 @@ import { Minus, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import type {
   CartItem,
   PaymentMethod,
@@ -53,6 +53,7 @@ export function CartPanel({
   onRemove,
   onCheckout,
 }: CartPanelProps) {
+  const toMoney = useMoneyFormatter()
   return (
     <div className="space-y-4">
       <div className="space-y-2">

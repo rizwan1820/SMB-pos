@@ -23,6 +23,7 @@ class Actor:
     email: str | None = None
     phone: str | None = None
     designation: str | None = None
+    currency: str | None = None
 
 
 def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
@@ -40,7 +41,7 @@ def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
                              AppSession.profile_id == profile.id,
                              AppSession.business_id == profile.business_id,
                              AppSession.epoch == profile.session_epoch).exists()) if session_id else None
-    statement = select(Business.id, session_active) if session_id else select(Business.id)
+    statement = select(Business.id, session_active, Business.currency) if session_id else select(Business.id, Business.currency)
     business_and_role = db.execute(statement
         .join(Role, (Role.business_id == Business.id) & (Role.id == profile.role_id))
         .where(Business.id == profile.business_id,
@@ -61,4 +62,5 @@ def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
         email=profile.email,
         phone=profile.phone,
         designation=profile.designation,
+        currency=business_and_role[-1],
     )

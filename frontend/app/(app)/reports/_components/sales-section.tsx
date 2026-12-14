@@ -1,11 +1,7 @@
 "use client"
 
-import {
-  formatDate,
-  formatDateTime,
-  formatMoney,
-  shortId,
-} from "@/app/(app)/reports/_lib/report-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { formatDate, formatDateTime, shortId } from "@/app/(app)/reports/_lib/report-api"
 import type { SalesReport } from "@/app/(app)/reports/_lib/report-types"
 import { ReportTable } from "@/app/(app)/reports/_components/report-table"
 
@@ -14,6 +10,7 @@ type SalesSectionProps = {
 }
 
 export function SalesSection({ report }: SalesSectionProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="grid gap-4">
       <ReportTable

@@ -33,7 +33,7 @@ export const emptyBusinessSettingsForm: BusinessSettingsForm = {
   address: "",
   phone: "",
   email: "",
-  currency: "USD",
+  currency: "PKR",
   default_tax_rate: "0",
   tax_label: "Tax",
   invoice_prefix: "INV",

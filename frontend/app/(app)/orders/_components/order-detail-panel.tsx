@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 import { Feedback } from "@/components/ui/feedback"
 
@@ -9,11 +10,7 @@ import { FileText, } from "lucide-react"
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
-import {
-  formatDateTime,
-  formatMoney,
-  shortOrderId,
-} from "@/app/(app)/orders/_lib/order-api"
+import { formatDateTime, shortOrderId } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderDetail } from "@/app/(app)/orders/_lib/order-types"
 
 type OrderDetailPanelProps = {
@@ -27,6 +24,7 @@ export function OrderDetailPanel({
   loading,
   error,
 }: OrderDetailPanelProps) {
+  const formatMoney = useMoneyFormatter()
   if (loading) {
     return (
       <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">

@@ -31,7 +31,7 @@ def user_response(profile: Profile | Actor, role_name=None):
 
 
 def current_user_response(actor: Actor):
-    return user_response(actor)
+    return {**user_response(actor), "currency": actor.currency}
 
 
 def create_user(user, current_user):

@@ -2,6 +2,7 @@ import { act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import AppLayout from "../app/(app)/layout"
+import { useMoneyFormatter } from "../lib/use-money-formatter"
 import { beginSessionTransition, endSessionTransition, notifySessionChange } from "../components/session-cache"
 
 const replace = vi.fn()
@@ -30,8 +31,8 @@ vi.mock("../components/ui/app-header", () => ({
 
 let container: HTMLDivElement
 let root: Root
-const actorA = { id: "a", business_id: "business-a", role_id: "role-a", name: "A", is_platform_admin: false }
-const actorB = { id: "b", business_id: "business-b", role_id: "role-b", name: "B", is_platform_admin: false }
+const actorA = { id: "a", business_id: "business-a", role_id: "role-a", currency: "PKR", name: "A", is_platform_admin: false }
+const actorB = { id: "b", business_id: "business-b", role_id: "role-b", currency: "USD", name: "B", is_platform_admin: false }
 async function settleSession() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
@@ -235,4 +236,61 @@ it("bootstraps the dashboard once and uses fresh /me on focus", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(actorA))
   await act(async () => window.dispatchEvent(new Event("focus")))
   expect(vi.mocked(fetch).mock.calls[1][0]).toMatch(/\/me$/)
+})
+
+
+it("refreshes currency for the same actor without remounting", async () => {
+  const mounted = vi.fn()
+
+  function Workspace() {
+    const formatMoney = useMoneyFormatter()
+    useEffect(() => { mounted() }, [])
+    return <p>{formatMoney(25000)}</p>
+  }
+
+  const fetchMock = vi.mocked(fetch)
+  fetchMock.mockResolvedValueOnce(Response.json(actorA))
+
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+
+  expect(container.textContent).toContain("Rs. 25,000.00")
+
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...actorA, currency: "USD" })
+  )
+
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  await settleSession()
+
+  expect(container.textContent).toContain("$25,000.00")
+  expect(container.textContent).not.toContain("Rs. 25,000.00")
+  expect(mounted).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+it("does not retain the previous tenant currency after a session switch", async () => {
+  function Workspace() {
+    const formatMoney = useMoneyFormatter()
+    return <p>{formatMoney(25000)}</p>
+  }
+
+  const fetchMock = vi.mocked(fetch)
+  fetchMock.mockResolvedValueOnce(Response.json(actorA))
+  fetchMock.mockResolvedValueOnce(Response.json(actorB))
+
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+
+  expect(container.textContent).toContain("Rs. 25,000.00")
+
+  await act(async () => window.dispatchEvent(
+    new StorageEvent("storage", { key: "smb-pos:session-change" })
+  ))
+  await settleSession()
+
+  expect(container.textContent).toContain("$25,000.00")
+  expect(container.textContent).not.toContain("Rs. 25,000.00")
+  expect(clear).toHaveBeenCalled()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
 })

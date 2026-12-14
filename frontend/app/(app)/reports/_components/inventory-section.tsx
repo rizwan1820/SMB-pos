@@ -1,10 +1,7 @@
 "use client"
 
-import {
-  formatDateTime,
-  formatMoney,
-  formatQuantity,
-} from "@/app/(app)/reports/_lib/report-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { formatDateTime, formatQuantity } from "@/app/(app)/reports/_lib/report-api"
 import type { InventoryReport } from "@/app/(app)/reports/_lib/report-types"
 import { ReportTable } from "@/app/(app)/reports/_components/report-table"
 
@@ -19,6 +16,7 @@ function movementLabel(value: string) {
 }
 
 export function InventorySection({ report }: InventorySectionProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="grid gap-4">
       <div className="rounded-lg border bg-card p-4">

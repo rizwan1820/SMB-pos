@@ -28,7 +28,7 @@ class ActorTests(unittest.TestCase):
             status="active", name="Test User", is_platform_admin=False,
             created_at=datetime.now(timezone.utc),
         )
-        self.business = Business(id=self.business_id, name="Synthetic business", status="active")
+        self.business = Business(id=self.business_id, name="Synthetic business", status="active", currency="PKR")
         self.role = Role(id=self.role_id, name="Synthetic role", business_id=self.business_id)
 
     def tearDown(self):
@@ -51,8 +51,52 @@ class ActorTests(unittest.TestCase):
         actor = self.resolve()
         self.assertIsInstance(actor, Actor)
         self.assertEqual(actor.business_id, self.business_id)
+        self.assertEqual(actor.currency, "PKR")
         with self.assertRaises(AttributeError):
             actor.business_id = uuid4()
+
+    def test_currency_is_resolved_from_each_business(self):
+        other_business_id = uuid4()
+        other_role_id = uuid4()
+        other_user_id = uuid4()
+
+        with Session(self.engine) as db:
+            db.add_all([
+                self.business,
+                self.role,
+                self.profile,
+                Business(
+                    id=other_business_id,
+                    name="USD business",
+                    status="active",
+                    currency="USD",
+                ),
+                Role(
+                    id=other_role_id,
+                    name="USD role",
+                    business_id=other_business_id,
+                ),
+                Profile(
+                    id=other_user_id,
+                    business_id=other_business_id,
+                    role_id=other_role_id,
+                    status="active",
+                    name="USD User",
+                    is_platform_admin=False,
+                    created_at=datetime.now(timezone.utc),
+                ),
+            ])
+            db.commit()
+
+        for user_id, business_id, currency in (
+            (self.user_id, self.business_id, "PKR"),
+            (other_user_id, other_business_id, "USD"),
+            (self.user_id, self.business_id, "PKR"),
+        ):
+            with Session(self.engine) as db:
+                actor = resolve_actor(db, user_id)
+                self.assertEqual(actor.business_id, business_id)
+                self.assertEqual(actor.currency, currency)
 
     def test_missing_and_inactive_profile_denied(self):
         original = self.profile
@@ -107,7 +151,9 @@ class ActorTests(unittest.TestCase):
         event.listen(self.engine, "before_cursor_execute",
                      lambda conn, cursor, sql, params, context, many: statements.append(sql))
         with Session(self.engine) as db:
-            self.assertEqual(resolve_actor(db, self.user_id, session_id=session_id).id, self.user_id)
+            actor = resolve_actor(db, self.user_id, session_id=session_id)
+            self.assertEqual(actor.id, self.user_id)
+            self.assertEqual(actor.currency, "PKR")
         self.assertEqual(len([sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]), 2)
         with Session(self.engine) as db:
             with self.assertRaises(HTTPException) as missing:

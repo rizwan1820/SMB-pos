@@ -1,5 +1,6 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { Table } from "@/components/ui/table"
@@ -7,7 +8,7 @@ import { Table } from "@/components/ui/table"
 import { Archive, Edit, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { formatCurrency } from "@/app/(app)/products/_lib/product-api"
+
 import { Product } from "@/app/(app)/products/_lib/product-types"
 import {
   AlertDialog,
@@ -37,6 +38,7 @@ export function ProductTable({
   onEdit,
   onArchive,
 }: ProductTableProps) {
+  const formatCurrency = useMoneyFormatter()
   const [productToArchive, setProductToArchive] = useState<Product | null>(null)
   return (
     <>

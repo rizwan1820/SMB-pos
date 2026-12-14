@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -209,9 +211,7 @@ export default function PosPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {checkoutResult ? <CheckoutSummary result={checkoutResult} /> : null}
@@ -250,9 +250,7 @@ export default function PosPage() {
           <CardContent className="space-y-4">
             {pending && <Button disabled={processing} variant="outline" onClick={() => void handleCheckout(true)}>Check previous sale</Button>}
             {checkoutError ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {checkoutError}
-              </div>
+              <Feedback>{checkoutError}</Feedback>
             ) : null}
 
             <CartPanel

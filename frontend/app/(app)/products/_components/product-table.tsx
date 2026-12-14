@@ -1,5 +1,9 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import { Archive, Edit, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -38,7 +42,7 @@ export function ProductTable({
     <>
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <Table className="w-full min-w-[820px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>
@@ -59,10 +63,7 @@ export function ProductTable({
                   colSpan={7}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading products...
-                  </span>
+                  <LoadingState label="Loading products..." />
                 </td>
               </tr>
             ) : products.length === 0 ? (
@@ -127,7 +128,7 @@ export function ProductTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
     <AlertDialog

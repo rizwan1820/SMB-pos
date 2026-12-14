@@ -1,5 +1,12 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { NativeSelect } from "@/components/ui/native-select"
+import { Table } from "@/components/ui/table"
+
 import { useRouter } from "next/navigation"
 import { useEffect, useMemo, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
@@ -121,21 +128,21 @@ export default function UsersPage() {
       <div className="flex gap-2">{canInvite && seats?.available ? <ButtonLink href="/settings/users/invite">Add User</ButtonLink> : <Button disabled title={seats?.cap == null ? "Seat capacity is not configured" : "No available seats or invitation permission"}>Add User</Button>}<ButtonLink variant="outline" href="/settings/roles">Roles</ButtonLink></div>
     </div>
     <p className="text-sm text-muted-foreground">Seats: {seats?.cap == null ? "capacity not configured" : `${seats.active} active + ${seats.pending} pending of ${seats.cap}`}. Invitations reserve a seat for 24 hours.</p>
-    {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
-    {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
+    {error && <Feedback>{error}</Feedback>}
+    {notice && <Feedback variant="success">{notice}</Feedback>}
     <Card><CardHeader><CardTitle>Users</CardTitle></CardHeader><CardContent className="space-y-4">
       <Input aria-label="Search users on this page" placeholder="Search users" value={search} onChange={(event) => setSearch(event.target.value)} />
-      <div className="overflow-x-auto rounded-lg border"><table className="w-full min-w-[900px] text-left text-sm"><thead className="border-b bg-muted/70 text-foreground"><tr>
+      <div className="overflow-x-auto rounded-lg border"><Table className="w-full min-w-[900px] text-left text-sm"><thead className="border-b bg-muted/70 text-foreground"><tr>
         <th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Designation</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Created</th><th className="px-4 py-3">Action</th>
       </tr></thead><tbody className="divide-y">
-        {loading ? <tr><td colSpan={7} className="p-5">Loading users…</td></tr> : visible.length === 0 ? <tr><td colSpan={7} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>
+        {loading ? <tr><td colSpan={7} className="p-5"><LoadingState label="Loading users…" /></td></tr> : visible.length === 0 ? <tr><td colSpan={7} className="p-5">No users found.</td></tr> : visible.map((user) => <tr key={user.id}>
           <td className="px-4 py-3 font-medium">{user.name}</td>
           <td className="px-4 py-3">{user.email ?? "—"}</td>
           <td className="px-4 py-3">{user.designation ?? "—"}</td>
-          <td className="px-4 py-3">{canAssign && canReadRoles && roles.length > 0 && user.status === "active" ? <select aria-label={`Role for ${user.name}`} className="rounded-md border bg-background px-2 py-1" value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</select> : user.role ?? "—"}</td>
+          <td className="px-4 py-3">{canAssign && canReadRoles && roles.length > 0 && user.status === "active" ? <NativeSelect aria-label={`Role for ${user.name}`} value={user.role_id} disabled={busy === user.id || (!actorIsOwner && (user.id === me || roles.some((role) => role.id === user.role_id && role.is_owner)))} onChange={(event) => void changeRole(user, event.target.value)}>{roles.map((role) => <option key={role.id} value={role.id} disabled={role.is_owner && !actorIsOwner}>{role.name}</option>)}</NativeSelect> : user.role ?? "—"}</td>
           <td className="px-4 py-3 capitalize">{user.status}</td><td className="px-4 py-3">{new Date(user.created_at).toLocaleDateString()}</td>
           <td className="px-4 py-3"><Button size="sm" variant="outline" disabled={!canDeactivate || user.status !== "active" || busy === user.id} onClick={() => setConfirmUser(user)}>Deactivate</Button></td>
-        </tr>)}</tbody></table></div>
+        </tr>)}</tbody></Table></div>
       {seats?.invitations && seats.invitations.length > 0 && <div className="space-y-2"><h2 className="font-semibold">Pending invitations</h2><div className="divide-y rounded-lg border">{seats.invitations.map((invite) => <div key={invite.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><span>{invite.name} · {invite.email}</span><span className="capitalize">{invite.status.replaceAll("_", " ")}</span><span>Reserved until {new Date(invite.reserved_until).toLocaleString()}</span>{canInvite && ["dispatching", "needs_reconciliation"].includes(invite.status) && <Button size="sm" variant="outline" onClick={async () => { try { await request(`/users/invitations/${invite.id}/reconcile`, { method: "POST" }); setSeats(await request<Seats>("/users/seats")) } catch (err) { setError(err instanceof Error ? err.message : "Reconciliation failed") } }}>Reconcile</Button>}</div>)}</div></div>}
       <div className="flex items-center justify-between text-sm"><span>Page {page + 1}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || page === 0} onClick={() => void changePage(page - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={loading || users.length < 25} onClick={() => void changePage(page + 1)}>Next</Button></div></div>
     </CardContent></Card>

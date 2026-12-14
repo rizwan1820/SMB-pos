@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useState } from "react"
@@ -137,9 +139,7 @@ export default function StockReceiptsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {success ? (

@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useEffect, useState } from "react"
 import { UserPlus } from "lucide-react"
@@ -162,9 +164,7 @@ export default function CustomersPage() {
           <CustomerSearch search={search} onSearchChange={setSearch} />
 
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
           <div className="flex items-center gap-2">

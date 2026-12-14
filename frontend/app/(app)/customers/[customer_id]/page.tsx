@@ -1,9 +1,15 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useState } from "react"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft, } from "lucide-react"
 
 import {
   Card,
@@ -85,16 +91,11 @@ export default function CustomerProfilePage() {
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Loading customer profile...
-        </div>
+        <LoadingState label="Loading customer profile..." />
       ) : null}
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {!loading && profile ? (
@@ -180,7 +181,7 @@ export default function CustomerProfilePage() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[860px] text-left text-sm">
+                <Table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 font-medium">Date</th>
@@ -230,7 +231,7 @@ export default function CustomerProfilePage() {
                       ))
                     )}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </CardContent>
             <CatalogPager page={orderPage} count={profile.orders.length} onPage={setOrderPage} />
@@ -245,7 +246,7 @@ export default function CustomerProfilePage() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[860px] text-left text-sm">
+                <Table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 font-medium">Date</th>
@@ -297,7 +298,7 @@ export default function CustomerProfilePage() {
                       ))
                     )}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </CardContent>
             <CatalogPager page={returnPage} count={profile.returns.length} onPage={setReturnPage} />

@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
@@ -52,9 +54,7 @@ export default function OrdersPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,520px)]">

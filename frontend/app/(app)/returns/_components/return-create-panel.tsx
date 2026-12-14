@@ -1,5 +1,10 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { NativeSelect } from "@/components/ui/native-select"
+import { Table } from "@/components/ui/table"
+
 import { stockThousandths } from "@/components/stock-quantity"
 import { RotateCcw } from "lucide-react"
 
@@ -70,9 +75,8 @@ export function ReturnCreatePanel({
       <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px]">
         <div className="space-y-2">
           <Label htmlFor="return-order">Completed order</Label>
-          <select
+          <NativeSelect
             id="return-order"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={selectedOrderId}
             onChange={(event) => onOrderChange(event.target.value)}
           >
@@ -87,27 +91,24 @@ export function ReturnCreatePanel({
                   {formatDateTime(orderSummary.created_at)}
                 </option>
               ))}
-          </select>
+          </NativeSelect>
         </div>
 
         <div className="space-y-2">
           <Label htmlFor="restock">Restock</Label>
-          <select
+          <NativeSelect
             id="restock"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={restock ? "yes" : "no"}
             onChange={(event) => onRestockChange(event.target.value === "yes")}
           >
             <option value="yes">Yes</option>
             <option value="no">No</option>
-          </select>
+          </NativeSelect>
         </div>
       </div>
 
       {loadingOrder ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-          Loading order detail...
-        </div>
+        <LoadingState label="Loading order detail..." />
       ) : null}
 
       {order && !loadingOrder ? (
@@ -122,7 +123,7 @@ export function ReturnCreatePanel({
 
           <div className="overflow-hidden rounded-lg border">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-left text-sm">
+              <Table className="w-full min-w-[860px] text-left text-sm">
                 <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Return</th>
@@ -191,7 +192,7 @@ export function ReturnCreatePanel({
                     )
                   })}
                 </tbody>
-              </table>
+              </Table>
             </div>
           </div>
         </div>
@@ -208,9 +209,8 @@ export function ReturnCreatePanel({
         </div>
         <div className="space-y-2">
           <Label htmlFor="refund-method">Refund method</Label>
-          <select
+          <NativeSelect
             id="refund-method"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={refundMethod}
             onChange={(event) =>
               onRefundMethodChange(
@@ -221,7 +221,7 @@ export function ReturnCreatePanel({
             <option value="cash">Cash</option>
             <option value="card">Card</option>
             <option value="other">Other</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="space-y-2 md:col-span-2">
           <Label htmlFor="refund-reference">Refund reference</Label>
@@ -235,11 +235,11 @@ export function ReturnCreatePanel({
 
       <Button
         type="button"
-        disabled={!order || selectedCount === 0 || submitting}
+        disabled={!order || selectedCount === 0} loading={submitting} loadingText="Processing..."
         onClick={onSubmit}
       >
         <RotateCcw aria-hidden="true" />
-        {submitting ? "Processing..." : "Create Return"}
+        Create Return
       </Button>
     </div>
   )

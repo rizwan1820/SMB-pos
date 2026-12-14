@@ -1,5 +1,7 @@
 "use client"
 
+import { Table } from "@/components/ui/table"
+
 import { FormEvent, useState } from "react"
 import { Archive, Edit, Loader2, Plus, Save, X } from "lucide-react"
 
@@ -72,7 +74,7 @@ export function CategoryManager({
       </form>
 
       <div className="overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <Table className="w-full text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>
@@ -184,7 +186,7 @@ export function CategoryManager({
               })
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

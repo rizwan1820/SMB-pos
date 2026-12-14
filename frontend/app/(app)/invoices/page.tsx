@@ -1,5 +1,11 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { sessionFetch } from "@/components/session-cache"
 
@@ -202,14 +208,12 @@ export default function InvoicesPage() {
           </div>
 
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
           <CatalogPager page={page} count={invoices.length} onPage={setPage} />
           <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[820px] text-sm">
+            <Table className="w-full min-w-[820px] text-sm">
               <thead className="bg-muted/60 text-left">
                 <tr>
                   <th className="px-3 py-2 font-medium">Invoice</th>
@@ -226,9 +230,7 @@ export default function InvoicesPage() {
                     <td
                       colSpan={6}
                       className="px-3 py-10 text-center text-muted-foreground"
-                    >
-                      Loading invoices...
-                    </td>
+                    ><LoadingState label="Loading invoices..." /></td>
                   </tr>
                 ) : invoices.length === 0 ? (
                   <tr>
@@ -276,7 +278,7 @@ export default function InvoicesPage() {
                   ))
                 )}
               </tbody>
-            </table>
+            </Table>
           </div>
         </CardContent>
       </Card>

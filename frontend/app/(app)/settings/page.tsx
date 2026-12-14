@@ -1,5 +1,10 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+import { Feedback } from "@/components/ui/feedback"
+
+import { Textarea } from "@/components/ui/textarea"
+
 import type { ReactNode } from "react"
 import { FormEvent, useEffect, useState } from "react"
 import { Building2, FileText, Percent, Save } from "lucide-react"
@@ -150,9 +155,7 @@ export default function SettingsPage() {
       <main className="space-y-5">
         <div>
           <h1 className="text-2xl font-semibold tracking-normal">Settings</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Loading business settings...
-          </p>
+          <LoadingState label="Loading business settings..." />
         </div>
         <div className="grid gap-4">
           <Card className="min-h-52 animate-pulse rounded-lg" />
@@ -172,15 +175,11 @@ export default function SettingsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {formError ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {formError}
-        </div>
+        <Feedback>{formError}</Feedback>
       ) : null}
 
       {success ? (
@@ -329,9 +328,8 @@ export default function SettingsPage() {
               htmlFor="invoice-details"
               className="md:col-span-2"
             >
-              <textarea
+              <Textarea
                 id="invoice-details"
-                className="min-h-28 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 value={form.invoice_business_details}
                 onChange={(event) =>
                   updateForm("invoice_business_details", event.target.value)

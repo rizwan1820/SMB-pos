@@ -8,9 +8,9 @@ export function AppHeader({ userName, verifiedCookies }: { userName: string; ver
   const logout = useLogout()
 
   return (
-    <header className="flex h-16 items-center justify-between border-b bg-card px-6">
+    <header className="flex h-16 items-center justify-between min-w-0 gap-3 border-b bg-card pl-16 pr-4 lg:px-6">
       <div>
-        <p className="text-sm text-muted-foreground">
+        <p className="hidden text-sm font-semibold text-muted-foreground sm:block">
           Business Workspace
         </p>
       </div>
@@ -18,7 +18,7 @@ export function AppHeader({ userName, verifiedCookies }: { userName: string; ver
       <div className="flex items-center gap-2">
         <User size={18} />
 
-        <span className="text-sm font-medium">
+        <span className="max-w-32 truncate text-sm font-semibold sm:max-w-xs">
           {userName}
         </span>
 

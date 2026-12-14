@@ -1,5 +1,9 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import Link from "next/link"
 import { Archive, Edit, Eye, Loader2 } from "lucide-react"
 
@@ -24,7 +28,7 @@ export function CustomerTable({
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <Table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>
@@ -41,10 +45,7 @@ export function CustomerTable({
                   colSpan={5}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading customers...
-                  </span>
+                  <LoadingState label="Loading customers..." />
                 </td>
               </tr>
             ) : customers.length === 0 ? (
@@ -110,7 +111,7 @@ export function CustomerTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

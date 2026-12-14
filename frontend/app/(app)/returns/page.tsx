@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -250,9 +252,7 @@ export default function ReturnsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {success ? (
@@ -270,9 +270,7 @@ export default function ReturnsPage() {
         </CardHeader>
         <CardContent>
           {formError ? (
-            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-              {formError}
-            </div>
+            <Feedback>{formError}</Feedback>
           ) : null}
           <CatalogPager page={orderPage} count={orders.length} onPage={setOrderPage} />
             <ReturnCreatePanel

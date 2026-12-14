@@ -1,6 +1,11 @@
 "use client"
 
-import { FileText, Loader2 } from "lucide-react"
+import { LoadingState } from "@/components/ui/skeleton"
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
+import { FileText, } from "lucide-react"
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
@@ -25,19 +30,14 @@ export function OrderDetailPanel({
   if (loading) {
     return (
       <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        <span className="inline-flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" />
-          Loading order detail...
-        </span>
+        <LoadingState label="Loading order detail..." />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-        {error}
-      </div>
+      <Feedback>{error}</Feedback>
     )
   }
 
@@ -89,7 +89,7 @@ export function OrderDetailPanel({
 
       <div className="overflow-hidden rounded-lg border">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <Table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -124,7 +124,7 @@ export function OrderDetailPanel({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </div>
 

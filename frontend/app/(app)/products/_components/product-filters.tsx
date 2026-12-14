@@ -1,5 +1,7 @@
 "use client"
 
+import { NativeSelect } from "@/components/ui/native-select"
+
 import { Search } from "lucide-react"
 
 import { Input } from "@/components/ui/input"
@@ -38,8 +40,7 @@ export function ProductFilters({
           onChange={(event) => onSearchChange(event.target.value)}
         />
       </div>
-      <select
-        className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      <NativeSelect
         value={categoryId}
         onChange={(event) => onCategoryChange(event.target.value)}
       >
@@ -49,9 +50,8 @@ export function ProductFilters({
             {category.name}
           </option>
         ))}
-      </select>
-      <select
-        className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm capitalize outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+      </NativeSelect>
+      <NativeSelect
         value={status}
         onChange={(event) => onStatusChange(event.target.value)}
       >
@@ -61,7 +61,7 @@ export function ProductFilters({
             {option}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     </div>
   )
 }

@@ -1,5 +1,9 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { NativeSelect } from "@/components/ui/native-select"
+
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { getProducts } from "@/app/(app)/products/_lib/product-api"
@@ -27,16 +31,16 @@ export function ProductSelector({ selected, onChange, status = "all", required =
   const options = selected && !rows.some(row => row.id === selected.id) ? [selected, ...rows] : rows
   return <div className="space-y-2">
     <Input aria-label="Search products" placeholder="Name, SKU or exact barcode" value={search} onChange={e => setSearch(e.target.value)} />
-    <select className="w-full rounded-md border bg-card p-2" required={required} aria-label="Select product"
+    <NativeSelect required={required} aria-label="Select product"
       value={selected?.id ?? ""} onChange={e => onChange(options.find(row => row.id === e.target.value) ?? null)}>
       <option value="">Select product</option>
       {options.map(row => <option key={row.id} value={row.id}>{row.name} ({row.sku})</option>)}
-    </select>
+    </NativeSelect>
     <div className="flex items-center gap-2">
       <Button type="button" variant="outline" size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
       <span>Page {page + 1}</span>
       <Button type="button" variant="outline" size="sm" disabled={rows.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
     </div>
-    {query.isError && <p role="alert">Unable to load products.</p>}
+    {query.isError && <Feedback>Unable to load products.</Feedback>}
   </div>
 }

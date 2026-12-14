@@ -1,5 +1,8 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+import { Feedback } from "@/components/ui/feedback"
+
 import { FormEvent, useEffect, useState } from "react"
 import { sessionFetch } from "@/components/session-cache"
 import { useWorkspaceIdentity } from "@/components/workspace-identity"
@@ -78,11 +81,11 @@ export default function RolesPage() {
 
   return <main className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Roles & Permissions</h1><p className="text-sm text-muted-foreground">Company Setup</p></div><ButtonLink variant="outline" href="/settings/users">Back to Users</ButtonLink></div>
-    {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
-    {notice && <p role="status" className="rounded-lg border p-3 text-sm">{notice}</p>}
+    {error && <Feedback>{error}</Feedback>}
+    {notice && <Feedback variant="success">{notice}</Feedback>}
     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
       <Card><CardHeader><CardTitle>Company roles</CardTitle></CardHeader><CardContent className="space-y-2">
-        {loading ? <p>Loading roles…</p> : <><Button variant={selected === "new" ? "default" : "outline"} className="w-full justify-start" onClick={() => selectRole(null)} disabled={!canManage}>Add role</Button>{roles.map((role) => <Button key={role.id} variant={selected === role.id ? "default" : "outline"} className="w-full justify-start" onClick={() => selectRole(role)}>{role.name}{role.is_owner ? " · protected" : ""}</Button>)}</>}
+        {loading ? <LoadingState label="Loading roles…" /> : <><Button variant={selected === "new" ? "default" : "outline"} className="w-full justify-start" onClick={() => selectRole(null)} disabled={!canManage}>Add role</Button>{roles.map((role) => <Button key={role.id} variant={selected === role.id ? "default" : "outline"} className="w-full justify-start" onClick={() => selectRole(role)}>{role.name}{role.is_owner ? " · protected" : ""}</Button>)}</>}
       </CardContent></Card>
       <Card><CardHeader><CardTitle>{selected === "new" ? "Add role" : `Edit ${current?.name ?? "role"}`}</CardTitle></CardHeader><CardContent>
         <form onSubmit={(event) => void save(event)} className="space-y-5">

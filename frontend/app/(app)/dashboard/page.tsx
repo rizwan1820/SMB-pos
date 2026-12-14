@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 import { useDashboardAccess } from "@/components/query-provider"
@@ -38,7 +40,7 @@ function DashboardDenied() {
   return (
     <section aria-labelledby="dashboard-denied-title" className="space-y-4">
       <h1 id="dashboard-denied-title" className="text-2xl font-semibold">Dashboard access unavailable</h1>
-      <p role="status">You do not have permission to view the dashboard. Use the navigation to access your authorized modules.</p>
+      <Feedback variant="info">You do not have permission to view the dashboard. Use the navigation to access your authorized modules.</Feedback>
     </section>
   )
 }

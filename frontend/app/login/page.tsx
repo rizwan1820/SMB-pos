@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { beginSessionTransition, endSessionTransition, retireCache, markLoginAttempt, isSessionTransitionActive, withSessionCookieLock } from "@/components/session-cache"
-import { Loader2 } from "lucide-react"
 
+import { Feedback } from "@/components/ui/feedback"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -113,15 +113,10 @@ export default function LoginPage() {
               </Field>
 
               {error ? (
-                <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                  {error}
-                </div>
+                <Feedback>{error}</Feedback>
               ) : null}
 
-              <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : null}
+              <Button type="submit" className="w-full" loading={loading} loadingText="Signing in...">
                 Login
               </Button>
             </FieldGroup>

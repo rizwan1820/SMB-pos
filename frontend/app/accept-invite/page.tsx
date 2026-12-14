@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { Button, ButtonLink } from "@/components/ui/button"
@@ -69,7 +71,7 @@ export default function AcceptInvitePage() {
 
   return <main className="flex min-h-screen items-center justify-center bg-muted px-4 py-10"><Card className="w-full max-w-md"><CardHeader><CardTitle>Set your password</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-sm text-muted-foreground">Finish your employee invitation, then sign in with your email and new password.</p>
-    {error && <p role="alert" className="rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+    {error && <Feedback>{error}</Feedback>}
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
       <div className="space-y-2"><Label htmlFor="invite-email">Invited email</Label><Input id="invite-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} /></div>
       <div className="space-y-2"><Label htmlFor="new-password">New password</Label><Input id="new-password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></div>

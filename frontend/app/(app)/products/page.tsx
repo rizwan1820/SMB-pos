@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useEffect, useMemo, useState } from "react"
 import { PackagePlus } from "lucide-react"
@@ -259,9 +261,7 @@ export default function ProductsPage() {
           />
 
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
           <div className="flex items-center gap-2">

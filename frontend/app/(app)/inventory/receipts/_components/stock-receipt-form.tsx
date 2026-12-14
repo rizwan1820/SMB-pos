@@ -1,10 +1,14 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
 import { PartyPicker } from "@/components/ui/party-picker"
 import { ProductSelector, type Option } from "@/app/(app)/inventory/_components/product-selector"
 import { FormEvent, useState } from "react"
-import { Loader2, Plus, Trash2 } from "lucide-react"
+import { Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -166,7 +170,7 @@ export function StockReceiptForm({
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[760px] text-sm">
+        <Table className="w-full min-w-[760px] text-sm">
           <thead className="bg-muted/60 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-3 py-3 font-medium">Product</th>
@@ -232,7 +236,7 @@ export function StockReceiptForm({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -250,16 +254,11 @@ export function StockReceiptForm({
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
-          {submitting ? (
-            <Loader2 className="animate-spin" aria-hidden="true" />
-          ) : null}
+        <Button type="submit" loading={submitting} loadingText="Saving...">
           Complete Receipt
         </Button>
       </div>

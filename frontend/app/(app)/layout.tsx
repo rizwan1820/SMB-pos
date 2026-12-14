@@ -164,9 +164,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <AppSidebar isPlatformAdmin={user.is_platform_admin} />
-      <div className="flex flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader userName={user.name} verifiedCookies={verifiedCookies} />
-        <main className="flex-1 bg-background p-6">
+        <main className="min-w-0 flex-1 bg-background p-4 lg:p-6">
           <WorkspaceIdentity.Provider value={user}>
             <QueryProvider key={scope} initialDashboard={initialDashboard} dashboardAllowed={dashboardAllowed}>{children}</QueryProvider>
           </WorkspaceIdentity.Provider>

@@ -1,6 +1,9 @@
 "use client"
 
-import { Loader2 } from "lucide-react"
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
@@ -27,7 +30,7 @@ export function OrdersTable({
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <Table className="w-full min-w-[760px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Order</th>
@@ -45,10 +48,7 @@ export function OrdersTable({
                   colSpan={6}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading orders...
-                  </span>
+                  <LoadingState label="Loading orders..." />
                 </td>
               </tr>
             ) : orders.length === 0 ? (
@@ -123,7 +123,7 @@ export function OrdersTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

@@ -1,5 +1,9 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import { Archive, Edit, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -23,7 +27,7 @@ export function SupplierTable({
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-left text-sm">
+        <Table className="w-full min-w-[860px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>
@@ -42,10 +46,7 @@ export function SupplierTable({
                   colSpan={7}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading suppliers...
-                  </span>
+                  <LoadingState label="Loading suppliers..." />
                 </td>
               </tr>
             ) : suppliers.length === 0 ? (
@@ -108,7 +109,7 @@ export function SupplierTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

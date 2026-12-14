@@ -1,5 +1,7 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
 import { CatalogPager } from "@/components/ui/catalog-pager"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -140,9 +142,7 @@ export default function SuppliersPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
           <CatalogPager page={page} onPage={setPage} count={suppliers.length} />

@@ -1,16 +1,12 @@
 "use client"
 
-import { FormEvent } from "react"
-import { Loader2, X } from "lucide-react"
+import { NativeSelect } from "@/components/ui/native-select"
+
+import { FormEvent, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { FormDialog } from "@/components/ui/dialog"
+import { Feedback } from "@/components/ui/feedback"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -28,7 +24,7 @@ type ProductFormDialogProps = {
   saving: boolean
   onFormChange: (form: ProductFormState) => void
   onClose: () => void
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>
 }
 
 export function ProductFormDialog({
@@ -41,34 +37,23 @@ export function ProductFormDialog({
   onClose,
   onSubmit,
 }: ProductFormDialogProps) {
+  const inFlight = useRef(false)
+  const [pending, setPending] = useState(false)
+  const busy = saving || pending
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy || inFlight.current) return
+    inFlight.current = true
+    setPending(true)
+    try { await onSubmit(event) }
+    finally { inFlight.current = false; setPending(false) }
+  }
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
-      <Card className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg">
-        <CardHeader className="border-b">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <CardTitle>
-                {editingProduct ? "Edit Product" : "Add Product"}
-              </CardTitle>
-              <CardDescription>
-                {editingProduct
-                  ? "Update catalog details for this product."
-                  : "Create a product in the current business catalog."}
-              </CardDescription>
-            </div>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Close form"
-              onClick={onClose}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={onSubmit}>
+    <FormDialog title={editingProduct ? "Edit Product" : "Add Product"}
+      description={editingProduct ? "Update this product record." : "Create a new product record."}
+      busy={busy} onClose={onClose} className="max-w-2xl">
+      <form onSubmit={submit}>
+        <fieldset disabled={busy} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="name">Name</Label>
@@ -94,10 +79,9 @@ export function ProductFormDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="category">Category</Label>
-                <select
+                <NativeSelect
                   id="category"
                   required
-                  className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                   value={form.category_id}
                   onChange={(event) =>
                     onFormChange({ ...form, category_id: event.target.value })
@@ -111,7 +95,7 @@ export function ProductFormDialog({
                       {category.name}
                     </option>
                   ))}
-                </select>
+                </NativeSelect>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="barcode">Barcode</Label>
@@ -189,9 +173,8 @@ export function ProductFormDialog({
               {editingProduct ? (
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="status">Status</Label>
-                  <select
+                  <NativeSelect
                     id="status"
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm capitalize outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                     value={form.status}
                     onChange={(event) =>
                       onFormChange({ ...form, status: event.target.value })
@@ -202,31 +185,25 @@ export function ProductFormDialog({
                         {option}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </div>
               ) : null}
             </div>
 
             {formError ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {formError}
-              </div>
+              <Feedback>{formError}</Feedback>
             ) : null}
 
             <div className="flex justify-end gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? (
-                  <Loader2 className="animate-spin" aria-hidden="true" />
-                ) : null}
+              <Button type="submit" loading={busy} loadingText="Saving...">
                 {editingProduct ? "Save Changes" : "Create Product"}
               </Button>
             </div>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+          </fieldset>
+      </form>
+    </FormDialog>
   )
 }

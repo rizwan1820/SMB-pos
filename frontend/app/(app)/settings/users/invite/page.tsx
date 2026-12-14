@@ -1,5 +1,9 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { NativeSelect } from "@/components/ui/native-select"
+
 import { useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
 import { sessionFetch } from "@/components/session-cache"
@@ -69,7 +73,7 @@ export default function InviteEmployeePage() {
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-semibold">Add User</h1><p className="text-sm text-muted-foreground">Company Setup / Users</p></div><ButtonLink variant="outline" href="/settings/users">Back to Users</ButtonLink></div>
     <Card><CardHeader><CardTitle>User information</CardTitle></CardHeader><CardContent>
       <p className="mb-5 text-sm text-muted-foreground">The employee receives an email invitation and sets their own password. One seat is reserved for 24 hours.</p>
-      {error && <p role="alert" className="mb-5 rounded-lg border border-destructive/30 p-3 text-sm text-destructive">{error}</p>}
+      {error && <Feedback>{error}</Feedback>}
       <form onSubmit={(event) => void submit(event)} className="space-y-5">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="first-name">First name *</Label><Input id="first-name" required maxLength={100} value={firstName} onChange={(event) => setFirstName(event.target.value)} /></div>
@@ -79,7 +83,7 @@ export default function InviteEmployeePage() {
           <div className="space-y-2"><Label htmlFor="invite-company">Company</Label><Input id="invite-company" value={business} readOnly /></div>
           <div className="space-y-2"><Label htmlFor="invite-designation">Designation</Label><Input id="invite-designation" maxLength={100} value={designation} onChange={(event) => setDesignation(event.target.value)} /></div>
           <div className="space-y-2"><Label htmlFor="invite-address">Address</Label><Input id="invite-address" maxLength={500} value={address} onChange={(event) => setAddress(event.target.value)} /></div>
-          <div className="space-y-2"><Label htmlFor="invite-role">Role *</Label><select id="invite-role" required className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={roleId} onChange={(event) => setRoleId(event.target.value)}><option value="">Select role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}{role.is_owner ? " (Owner)" : ""}</option>)}</select></div>
+          <div className="space-y-2"><Label htmlFor="invite-role">Role *</Label><NativeSelect id="invite-role" required value={roleId} onChange={(event) => setRoleId(event.target.value)}><option value="">Select role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}{role.is_owner ? " (Owner)" : ""}</option>)}</NativeSelect></div>
         </div>
         <p className="text-sm text-muted-foreground">Branch: current business head office · Seats available: {seats?.available ?? "—"}</p>
         <div className="flex justify-end gap-2 border-t pt-4"><ButtonLink variant="outline" href="/settings/users">Cancel</ButtonLink><Button type="submit" disabled={busy || !seats?.available || !roleId}>{busy ? "Sending…" : "Send invitation"}</Button></div>

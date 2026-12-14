@@ -1,4 +1,4 @@
-﻿"""Fail-closed guard for the isolated native PostgreSQL benchmark."""
+"""Fail-closed guard for the isolated native PostgreSQL benchmark."""
 
 import base64
 import json

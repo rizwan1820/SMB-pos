@@ -1,9 +1,11 @@
+from app.auth.admin_policy import role_grants, ADMIN_PERMISSIONS
 from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
 from app.auth.dependencies import get_current_user, get_tenant_read
+from app.auth.permissions import require_permission
 from app.schemas.product import ProductCreate, ProductUpdate
 from app.services import product_service
 
@@ -19,13 +21,14 @@ def get_products(
     category_id: Optional[UUID] = Query(default=None),
     status: Optional[str] = Query(default=None),
     include_total: bool = Query(default=False),
+    include_permissions: bool = Query(default=False),
     barcode_priority: bool = Query(default=False),
     sort_by: Literal["name", "sku", "cost_price", "selling_price", "status"] = Query(default="name"),
     sort_order: Literal["asc", "desc"] = Query(default="asc"),
     verified=Depends(get_tenant_read, scope="function")
 ):
     actor, db = verified
-    return product_service.products_in_transaction(
+    result = product_service.products_in_transaction(
         db, actor,
         limit=limit, offset=offset,
         search=search,
@@ -35,16 +38,20 @@ def get_products(
         sort_by=sort_by,
         sort_order=sort_order,
     )
+    if include_total and include_permissions:
+        return {**result, "permissions": sorted(role_grants(db, actor.business_id, actor.role_id) & ADMIN_PERMISSIONS)}
+    return result
+
 
 
 @router.post("/products")
 def create_product(
     product: ProductCreate,
-    current_user=Depends(get_current_user)
+    verified=Depends(require_permission("products.create"), scope="function")
 ):
     return product_service.create_product(
         product,
-        current_user
+        verified[0]
     )
 
 
@@ -52,23 +59,23 @@ def create_product(
 def update_product(
     product_id: UUID,
     product: ProductUpdate,
-    current_user=Depends(get_current_user)
+    verified=Depends(require_permission("products.update"), scope="function")
 ):
     return product_service.update_product(
         product_id,
         product,
-        current_user
+        verified[0]
     )
 
 
 @router.patch("/products/{product_id}/archive")
 def archive_product(
     product_id: UUID,
-    current_user=Depends(get_current_user)
+    verified=Depends(require_permission("products.update"), scope="function")
 ):
     return product_service.archive_product(
         product_id,
-        current_user
+        verified[0]
     )
 
 
@@ -76,12 +83,12 @@ def archive_product(
 def assign_supplier_to_product(
     product_id: UUID,
     supplier_id: UUID,
-    current_user=Depends(get_current_user)
+    verified=Depends(require_permission("products.update"), scope="function")
 ):
     return product_service.assign_supplier_to_product(
         product_id,
         supplier_id,
-        current_user
+        verified[0]
     )
 
 

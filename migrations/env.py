@@ -6,6 +6,7 @@ from sqlalchemy.engine import make_url
 
 from alembic import context
 from app.database.base import Base
+from app.database.sku_migration_guard import prevent_unsafe_initial_sku_seed
 from app.database.m0_test_guard import M0GuardError, check_url, load_test_settings, verify_connection
 from app.database.m0_runner_guard import require_runner, runner_url, verify_runner
 from app.database.local_benchmark_guard import (
@@ -103,6 +104,7 @@ def run_migrations_online() -> None:
             )
 
             with context.begin_transaction():
+                prevent_unsafe_initial_sku_seed(connection)
                 context.run_migrations()
     finally:
         engine.dispose()

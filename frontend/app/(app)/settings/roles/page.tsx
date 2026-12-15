@@ -16,6 +16,9 @@ type Catalog = { available: string[]; grantable: string[] }
 const base = process.env.NEXT_PUBLIC_API_URL
 const labels: Record<string, string> = {
   "pos.checkout": "Post checkout sales",
+  "report.dashboard": "View dashboard reports",
+  "products.create": "Create products",
+  "products.update": "Update products",
   "users.read": "View users", "roles.read": "View roles", "roles.manage": "Manage custom roles",
   "users.invite": "Invite employees",
   "users.assign_role": "Assign employee roles", "users.deactivate": "Deactivate employees",
@@ -90,7 +93,7 @@ export default function RolesPage() {
       <Card><CardHeader><CardTitle>{selected === "new" ? "Add role" : `Edit ${current?.name ?? "role"}`}</CardTitle></CardHeader><CardContent>
         <form onSubmit={(event) => void save(event)} className="space-y-5">
           <div className="space-y-2"><Label htmlFor="role-name">Name</Label><Input id="role-name" value={name} maxLength={100} required disabled={!canEdit} onChange={(event) => setName(event.target.value)} /></div>
-          <fieldset disabled={!canEdit} className="space-y-3"><legend className="text-sm font-semibold">Employee administration</legend><p className="text-xs text-muted-foreground">Only implemented permissions are shown. You can grant only permissions you hold.</p>
+          <fieldset disabled={!canEdit} className="space-y-3"><legend className="text-sm font-semibold">Employee and operational permissions</legend><p className="text-xs text-muted-foreground">Only implemented permissions are shown. You can grant only permissions you hold.</p>
             {catalog.available.map((permission) => <label key={permission} className="flex items-center gap-3 rounded-md border p-3 text-sm"><input type="checkbox" checked={grants.includes(permission)} disabled={!catalog.grantable.includes(permission)} onChange={(event) => setGrants((current) => event.target.checked ? [...current, permission] : current.filter((item) => item !== permission))} /><span>{labels[permission] ?? permission}</span></label>)}
           </fieldset>
           {protectedRole && <p className="text-sm text-muted-foreground">This role is protected from editing by your account.</p>}

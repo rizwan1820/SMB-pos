@@ -29,7 +29,18 @@ async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     const message = await response.text()
-    throw new Error(message || `Request failed for ${endpoint}.`)
+    let detail = message
+
+    try {
+      const body = JSON.parse(message)
+      if (typeof body?.detail === "string") {
+        detail = body.detail
+      }
+    } catch {
+      // Preserve non-JSON error responses.
+    }
+
+    throw new Error(detail || `Request failed for ${endpoint}.`)
   }
 
   return response.json()
@@ -194,6 +205,7 @@ export async function getProductsPage(filters: {
     limit: String(filters.pageSize),
     offset: String(filters.page * filters.pageSize),
     include_total: "true",
+    include_permissions: "true",
     sort_by: filters.sortBy,
     sort_order: filters.sortOrder,
   })
@@ -210,9 +222,13 @@ export async function getProductsPage(filters: {
     params.set("status", filters.status)
   }
 
-  const data = await fetchJson<PaginatedResponse<Product>>(
+  const data = await fetchJson<PaginatedResponse<Product> & { permissions: string[] }>(
     `/products?${params.toString()}`,
     { signal },
   )
-  return validatePage<Product>(data, filters.pageSize, filters.page * filters.pageSize)
+  const page = validatePage<Product>(data, filters.pageSize, filters.page * filters.pageSize)
+  if (!Array.isArray(data.permissions) || !data.permissions.every(value => typeof value === "string")) {
+    throw new Error("Product permissions unavailable")
+  }
+  return { ...page, permissions: data.permissions }
 }

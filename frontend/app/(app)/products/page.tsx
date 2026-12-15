@@ -1,5 +1,6 @@
 "use client"
 
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 import { Feedback } from "@/components/ui/feedback"
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { DEFAULT_PAGE_SIZE, clampPage, type PageSize, type SortOrder } from "@/lib/pagination"
@@ -41,6 +42,7 @@ import {
 import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
 
 export default function ProductsPage() {
+  const identity = useWorkspaceIdentity()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(0)
@@ -82,7 +84,7 @@ export default function ProductsPage() {
   }, [search, debouncedSearch])
 
   const productsQuery = useQuery({
-    queryKey: ["products", "paginated", { search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }],
+    queryKey: ["products", "paginated", identity.id, identity.business_id, identity.role_id, { search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }],
     queryFn: ({ signal }) => getProductsPage({ search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }, signal),
   })
   const categoriesQuery = useQuery({
@@ -94,6 +96,9 @@ export default function ProductsPage() {
     queryFn: getBusinessSettings,
   })
 
+  const permissions = productsQuery.isSuccess && !productsQuery.isFetching ? productsQuery.data.permissions ?? [] : []
+  const canCreate = permissions.includes("products.create")
+  const canUpdate = permissions.includes("products.update")
   const products = productsQuery.data?.items ?? []
   const total = productsQuery.data?.total
 
@@ -136,6 +141,7 @@ export default function ProductsPage() {
   }
 
   function openAddForm() {
+    if (!canCreate) return
     setEditingProduct(null)
     setForm({
       ...emptyProductForm,
@@ -147,6 +153,7 @@ export default function ProductsPage() {
   }
 
   function openEditForm(product: Product) {
+    if (!canUpdate) return
     setEditingProduct(product)
     setForm(productToForm(product))
     setFormError(null)
@@ -156,7 +163,7 @@ export default function ProductsPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (saving) {
+    if (saving || (editingProduct ? !canUpdate : !canCreate)) {
       return
     }
 
@@ -182,6 +189,7 @@ export default function ProductsPage() {
   }
 
   async function handleArchiveProduct(product: Product) {
+    if (!canUpdate) return
     if (archivingId) {
       return
     }
@@ -267,10 +275,10 @@ export default function ProductsPage() {
             Manage catalog pricing, categories, and selling status.
           </p>
         </div>
-        <Button onClick={openAddForm}>
+        {canCreate && (<Button onClick={openAddForm}>
           <PackagePlus aria-hidden="true" />
           Add Product
-        </Button>
+        </Button>)}
       </div>
 
       <Card className="rounded-lg">
@@ -303,6 +311,7 @@ export default function ProductsPage() {
             sortOrder={sortOrder}
             onSort={handleSort}
             archivingId={archivingId}
+            canEdit={canUpdate}
             onEdit={openEditForm}
             onArchive={handleArchiveProduct}
           />
@@ -337,7 +346,7 @@ export default function ProductsPage() {
         </CardContent>
       </Card>
 
-      {formOpen ? (
+      {formOpen && (editingProduct ? canUpdate : canCreate) ? (
         <ProductFormDialog
           categories={categories}
           editingProduct={editingProduct}

@@ -24,6 +24,7 @@ class Actor:
     phone: str | None = None
     designation: str | None = None
     currency: str | None = None
+    session_epoch: int | None = None
 
 
 def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
@@ -63,4 +64,5 @@ def resolve_actor(db, user_id: str, session_id: UUID | None = None) -> Actor:
         phone=profile.phone,
         designation=profile.designation,
         currency=business_and_role[-1],
+        session_epoch=profile.session_epoch,
     )

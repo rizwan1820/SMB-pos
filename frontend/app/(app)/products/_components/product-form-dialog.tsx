@@ -67,10 +67,12 @@ export function ProductFormDialog({
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="sku">SKU</Label>
+                <Label htmlFor="sku">SKU {!editingProduct && "(optional)"}</Label>
                 <Input
                   id="sku"
-                  required
+                  required={Boolean(editingProduct)}
+                  maxLength={100}
+                  placeholder={editingProduct ? undefined : "Leave blank to generate automatically"}
                   value={form.sku}
                   onChange={(event) =>
                     onFormChange({ ...form, sku: event.target.value })

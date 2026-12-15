@@ -32,6 +32,7 @@ type ProductTableProps = {
   categoryNameById: Map<string, string>
   loading: boolean
   archivingId: string | null
+  canEdit?: boolean
   onEdit: (product: Product) => void
   onArchive: (product: Product) => void
 }
@@ -44,6 +45,7 @@ export function ProductTable({
   categoryNameById,
   loading,
   archivingId,
+  canEdit = false,
   onEdit,
   onArchive,
 }: ProductTableProps) {
@@ -107,15 +109,15 @@ export function ProductTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      <Button
+                      {canEdit && (<Button
                         size="icon-sm"
                         variant="outline"
                         aria-label={`Edit ${product.name}`}
                         onClick={() => onEdit(product)}
                       >
                         <Edit aria-hidden="true" />
-                      </Button>
-                      <Button
+                      </Button>)}
+                      {canEdit && (<Button
                         size="icon-sm"
                         variant="destructive"
                         aria-label={`Archive ${product.name}`}
@@ -130,7 +132,7 @@ export function ProductTable({
                         ) : (
                           <Archive aria-hidden="true" />
                         )}
-                      </Button>
+                      </Button>)}
                     </div>
                   </td>
                 </tr>
@@ -141,7 +143,7 @@ export function ProductTable({
       </div>
     </div>
     <AlertDialog
-  open={productToArchive !== null}
+  open={canEdit && productToArchive !== null}
   onOpenChange={(open) => {
     if (!open) {
       setProductToArchive(null)
@@ -171,7 +173,7 @@ export function ProductTable({
         onClick={() => {
           if (!productToArchive) return
 
-          onArchive(productToArchive)
+          canEdit && onArchive(productToArchive)
           setProductToArchive(null)
         }}
       >

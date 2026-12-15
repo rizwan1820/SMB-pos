@@ -8,6 +8,65 @@ from app.models.product import Product
 from app.models.product_supplier import ProductSupplier
 from app.models.supplier import Supplier
 from app.services.pagination import paginate_query
+from app.services.product_sku import (
+    MAX_SKU_ATTEMPTS,
+    next_product_sku,
+    recover_product_sku,
+)
+from sqlalchemy import select
+from app.models.business import Business
+from app.models.profile import Profile
+from app.models.role_permission import RolePermission
+from app.models.permission import Permission
+
+
+def authorize_product_mutation(db, actor, permission):
+    if actor.is_platform_admin:
+        raise HTTPException(403, "Permission denied")
+
+    if getattr(actor, "session_epoch", None) is None:
+        raise HTTPException(401, "Session unavailable")
+
+    business = db.execute(
+        select(Business.id)
+        .where(
+            Business.id == actor.business_id,
+            Business.status == "active",
+        )
+        .with_for_update(read=True)
+    ).scalar_one_or_none()
+
+    if business is None:
+        raise HTTPException(403, "Business unavailable")
+
+    allowed = db.execute(
+        select(Profile.id)
+        .join(RolePermission, RolePermission.role_id == Profile.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Profile.id == actor.id,
+            Profile.business_id == actor.business_id,
+            Profile.status == "active",
+            Profile.role_id == actor.role_id,
+            Profile.session_epoch == actor.session_epoch,
+            Profile.is_platform_admin.is_(False),
+            RolePermission.business_id == actor.business_id,
+            Permission.name == permission,
+        )
+    ).first()
+
+    if allowed is None:
+        raise HTTPException(403, "Permission denied")
+
+
+
+def is_sku_conflict(error):
+    original = error.orig
+    return (
+        getattr(original, "sqlstate", None) == "23505"
+        and getattr(getattr(original, "diag", None), "constraint_name", None)
+        == "uq_products_business_normalized_sku"
+    )
 
 
 def get_products_for_business(
@@ -82,6 +141,8 @@ def create_product(product, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(db, current_user, "products.create")
+
         category = (
             db.query(Category)
             .filter(
@@ -97,26 +158,58 @@ def create_product(product, current_user):
                 detail="Category not found"
             )
 
-        new_product = Product(
-            business_id=business_id,
-            category_id=product.category_id,
-            name=product.name,
-            sku=product.sku,
-            barcode=product.barcode,
-            cost_price=product.cost_price,
-            selling_price=product.selling_price,
-            tax_rate=product.tax_rate,
-            low_stock_threshold=product.low_stock_threshold
-        )
+        automatic = product.sku is None
+        attempts = MAX_SKU_ATTEMPTS if automatic else 1
 
-        db.add(new_product)
+        for attempt in range(attempts):
+            sku = (
+                (
+                    next_product_sku(db, business_id)
+                    if attempt == 0
+                    else recover_product_sku(db, business_id)
+                )
+                if automatic else product.sku
+            )
+            try:
+                with db.begin_nested():
+                    new_product = Product(
+                        business_id=business_id,
+                        category_id=product.category_id,
+                        name=product.name,
+                        sku=sku,
+                        barcode=product.barcode,
+                        cost_price=product.cost_price,
+                        selling_price=product.selling_price,
+                        tax_rate=product.tax_rate,
+                        low_stock_threshold=product.low_stock_threshold
+                    )
+                    db.add(new_product)
+                    db.flush()
+                break
+            except IntegrityError as error:
+                if automatic and is_sku_conflict(error):
+                    continue
+                raise
+        else:
+            raise HTTPException(
+                status_code=409,
+                detail="Automatic SKU allocation unavailable"
+            )
+
+        # INSERT RETURNING already hydrated generated fields during flush.
+        # Detach before commit so serialization cannot open a second transaction.
+        db.expunge(new_product)
         db.commit()
-        db.refresh(new_product)
 
         return new_product
 
-    except IntegrityError:
+    except IntegrityError as error:
         db.rollback()
+        if is_sku_conflict(error):
+            raise HTTPException(
+                status_code=409,
+                detail="SKU already exists in this business"
+            ) from None
 
         raise HTTPException(
             status_code=400,
@@ -132,6 +225,8 @@ def update_product(product_id, product_update, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(db, current_user, "products.update")
+
         product = (
             db.query(Product)
             .filter(
@@ -173,8 +268,13 @@ def update_product(product_id, product_update, current_user):
 
         return product
 
-    except IntegrityError:
+    except IntegrityError as error:
         db.rollback()
+        if is_sku_conflict(error):
+            raise HTTPException(
+                status_code=409,
+                detail="SKU already exists in this business"
+            ) from None
 
         raise HTTPException(
             status_code=400,
@@ -190,6 +290,8 @@ def archive_product(product_id, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(db, current_user, "products.update")
+
         product = (
             db.query(Product)
             .filter(
@@ -229,6 +331,8 @@ def assign_supplier_to_product(product_id, supplier_id, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(db, current_user, "products.update")
+
         product = (
             db.query(Product)
             .filter(

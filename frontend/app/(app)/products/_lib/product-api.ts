@@ -1,4 +1,6 @@
+import { validatePage } from "@/lib/pagination"
 import { sessionFetch } from "@/components/session-cache"
+import type { PageSize, SortOrder, PaginatedResponse } from "@/lib/pagination"
 import {
   Category,
   Product,
@@ -66,6 +68,50 @@ export async function getCategories() {
   return fetchJson<Category[]>("/categories")
 }
 
+export type CategorySortField = "name" | "status"
+
+export async function getCategoriesPage(
+  filters: {
+    page: number
+    pageSize: PageSize
+    search: string
+    sortBy: CategorySortField
+    sortOrder: SortOrder
+  },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    limit: String(filters.pageSize),
+    offset: String(filters.page * filters.pageSize),
+    include_total: "true",
+    sort_by: filters.sortBy,
+    sort_order: filters.sortOrder,
+  })
+
+  if (filters.search.trim()) {
+    params.set("search", filters.search.trim())
+  }
+
+  const data = await fetchJson<PaginatedResponse<Category>>(
+    `/categories?${params}`,
+    { signal },
+  )
+
+  if (
+    !data ||
+    !Array.isArray(data.items) ||
+        data.items.length > data.limit ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    data.limit !== filters.pageSize ||
+    data.offset !== filters.page * filters.pageSize
+  ) {
+    throw new Error("Invalid category pagination response.")
+  }
+
+  return data
+}
+
 export async function createCategory(name: string) {
   return fetchJson<Category>("/categories", {
     method: "POST",
@@ -131,4 +177,42 @@ export async function archiveProduct(productId: string) {
   return fetchJson<Product>(`/products/${productId}/archive`, {
     method: "PATCH",
   })
+}
+
+export type ProductSortField = "name" | "sku" | "cost_price" | "selling_price" | "status"
+
+export async function getProductsPage(filters: {
+  page: number
+  pageSize: PageSize
+  search: string
+  categoryId: string
+  status: string
+  sortBy: ProductSortField
+  sortOrder: SortOrder
+}, signal?: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(filters.pageSize),
+    offset: String(filters.page * filters.pageSize),
+    include_total: "true",
+    sort_by: filters.sortBy,
+    sort_order: filters.sortOrder,
+  })
+
+  if (filters.search.trim()) {
+    params.set("search", filters.search.trim())
+  }
+
+  if (filters.categoryId !== "all") {
+    params.set("category_id", filters.categoryId)
+  }
+
+  if (filters.status !== "all") {
+    params.set("status", filters.status)
+  }
+
+  const data = await fetchJson<PaginatedResponse<Product>>(
+    `/products?${params.toString()}`,
+    { signal },
+  )
+  return validatePage<Product>(data, filters.pageSize, filters.page * filters.pageSize)
 }

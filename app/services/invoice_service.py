@@ -26,6 +26,7 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.payment import Payment
 from app.models.product import Product
+from app.services.pagination import paginate_query
 
 
 def money_text(value, currency):
@@ -61,6 +62,7 @@ def get_invoices(
     start_date: date | None = None,
     end_date: date | None = None,
     limit: int = 25, offset: int = 0,
+    include_total: bool = False, sort_by: str = "invoice_date", sort_order: str = "desc",
 ):
     if start_date and end_date and start_date > end_date:
         raise HTTPException(
@@ -79,8 +81,6 @@ def get_invoices(
                 Invoice.order_id,
                 Customer.name.label("customer_name"),
                 Order.total_amount,
-                Payment.method.label("payment_method"),
-                Payment.status.label("payment_status"),
             )
             .join(
                 Order,
@@ -94,13 +94,6 @@ def get_invoices(
                 and_(
                     Customer.id == Order.customer_id,
                     Customer.business_id == current_user.business_id,
-                ),
-            )
-            .outerjoin(
-                Payment,
-                and_(
-                    Payment.order_id == Order.id,
-                    Payment.business_id == current_user.business_id,
                 ),
             )
             .filter(Invoice.business_id == current_user.business_id)
@@ -127,6 +120,31 @@ def get_invoices(
                     )
                 )
 
+        if include_total:
+            columns = {"invoice_date": Invoice.invoice_date, "invoice_number": Invoice.invoice_number,
+                       "customer_name": Customer.name, "total_amount": Order.total_amount}
+            if sort_by not in columns or sort_order not in {"asc", "desc"}:
+                raise HTTPException(status_code=422, detail="Invalid invoice sort")
+            column = columns[sort_by]
+            page = paginate_query(query.order_by(column.desc() if sort_order == "desc" else column.asc(), Invoice.id),
+                                  limit=limit, offset=offset, include_total=True)
+            payments_by_order = {row.order_id: [] for row in page["items"]}
+            if payments_by_order:
+                payments = (db.query(Payment.id, Payment.order_id, Payment.method, Payment.status)
+                            .filter(Payment.business_id == current_user.business_id,
+                                    Payment.order_id.in_(payments_by_order))
+                            .order_by(Payment.created_at, Payment.id).all())
+                for payment in payments:
+                    payments_by_order[payment.order_id].append({
+                        "id": payment.id, "method": payment.method, "status": payment.status,
+                    })
+            page["items"] = [dict(row._mapping, payments=payments_by_order[row.order_id]) for row in page["items"]]
+            return page
+
+        # Preserve the historical array contract, including its payment fields.
+        query = query.add_columns(Payment.method.label("payment_method"), Payment.status.label("payment_status"))
+        query = query.outerjoin(Payment, and_(Payment.order_id == Order.id,
+                                             Payment.business_id == current_user.business_id))
         invoices = query.order_by(Invoice.invoice_date.desc(), Invoice.id).limit(limit).offset(offset).all()
 
         return [

@@ -1,3 +1,4 @@
+from sqlalchemy import literal
 from importlib import import_module
 
 from fastapi import HTTPException
@@ -10,6 +11,7 @@ from app.models.invoice import Invoice
 from app.models.order import Order
 from app.models.payment import Payment
 from app.models.refund import Refund
+from app.services.pagination import paginate_query, collection_query
 
 
 Return = import_module("app.models.return").Return
@@ -54,7 +56,11 @@ def get_customers_for_business(current_user, search=None, limit=25, offset=0, ac
         )
 
 
-def customers_in_transaction(db, current_user, search=None, limit=25, offset=0, active_only=False):
+def customers_in_transaction(
+    db, current_user, search=None, limit=25, offset=0,
+    active_only=False, include_total=False,
+    sort_by="name", sort_order="asc"
+):
     business_id = current_user.business_id
     query = db.query(Customer).filter(Customer.business_id == business_id)
 
@@ -70,9 +76,30 @@ def customers_in_transaction(db, current_user, search=None, limit=25, offset=0, 
             )
         )
 
-    if limit is not None:
-        query = query.order_by(Customer.name, Customer.id).limit(limit).offset(offset)
-    return query.all()
+    if limit is None:
+        if include_total:
+            raise ValueError("Pagination requires a limit")
+        return query.all()
+
+    sort_columns = {
+        "name": Customer.name,
+        "phone": Customer.phone,
+        "email": Customer.email,
+        "customer_type": Customer.customer_type,
+        "status": Customer.status,
+    }
+
+    if sort_by not in sort_columns or sort_order not in ("asc", "desc"):
+        raise ValueError("Invalid customer sorting")
+
+    column = sort_columns[sort_by]
+    ordering = column.desc() if sort_order == "desc" else column.asc()
+
+    query = query.order_by(ordering.nullslast(), Customer.id)
+
+    return paginate_query(
+        query, limit=limit, offset=offset, include_total=include_total
+    )
 
 
 def get_customer(customer_id, current_user):
@@ -101,7 +128,7 @@ def get_customer(customer_id, current_user):
         db.close()
 
 
-def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, return_offset=0):
+def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, return_offset=0, include_total=False, search=None, sort_by="created_at", sort_order="desc"):
     db = tenant_session(current_user)
 
     try:
@@ -136,18 +163,13 @@ def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, re
             .one()
         )
 
-        order_rows = (
+        order_query = (
             db.query(
                 Order,
-                Payment.method.label("payment_method"),
-                Payment.status.label("payment_status"),
+                (literal(None) if include_total else Payment.method).label("payment_method"),
+                (literal(None) if include_total else Payment.status).label("payment_status"),
                 Invoice.id.label("invoice_id"),
                 Invoice.invoice_number.label("invoice_number"),
-            )
-            .outerjoin(
-                Payment,
-                (Payment.order_id == Order.id)
-                & (Payment.business_id == current_user.business_id),
             )
             .outerjoin(
                 Invoice,
@@ -158,11 +180,19 @@ def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, re
                 Order.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Order.created_at.desc(), Order.id.desc()).limit(limit).offset(order_offset)
-            .all()
         )
+        if not include_total:
+            order_query = order_query.outerjoin(Payment, (Payment.order_id == Order.id) & (Payment.business_id == current_user.business_id))
+        order_query = collection_query(order_query, columns={"created_at": Order.created_at, "total_amount": Order.total_amount},
+                                       sort_by=sort_by, sort_order=sort_order, search=search, searches=(Order.id, Invoice.invoice_number, Order.status))
+        order_page = paginate_query(order_query.order_by(Order.id.desc()), limit=limit, offset=order_offset, include_total=include_total)
+        order_rows = order_page["items"] if include_total else order_page
+        payments_by_order = {row[0].id: [] for row in order_rows}
+        if include_total and payments_by_order:
+            for payment in db.query(Payment).filter(Payment.business_id == current_user.business_id, Payment.order_id.in_(payments_by_order)).order_by(Payment.created_at, Payment.id).all():
+                payments_by_order[payment.order_id].append({"id": payment.id, "method": payment.method, "status": payment.status})
 
-        return_rows = (
+        return_query = (
             db.query(
                 Return,
                 Refund.method.label("refund_method"),
@@ -184,11 +214,15 @@ def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, re
                 Return.business_id == current_user.business_id,
                 Order.customer_id == customer.id,
             )
-            .order_by(Return.created_at.desc(), Return.id.desc()).limit(limit).offset(return_offset)
-            .all()
         )
+        return_query = collection_query(return_query, columns={"created_at": Return.created_at, "total_amount": Return.total_refund_amount},
+                                        sort_by=sort_by, sort_order=sort_order, search=search, searches=(Return.id, Return.reason))
+        return_page = paginate_query(return_query.order_by(Return.id.desc()), limit=limit, offset=return_offset, include_total=include_total)
+        return_rows = return_page["items"] if include_total else return_page
 
         return {
+            **({"order_pagination": {key: order_page[key] for key in ("total", "limit", "offset")},
+                "return_pagination": {key: return_page[key] for key in ("total", "limit", "offset")}} if include_total else {}),
             "customer": {
                 "id": customer.id,
                 "name": customer.name,
@@ -213,8 +247,8 @@ def get_customer_profile(customer_id, current_user, limit=25, order_offset=0, re
                     "discount_amount": order.discount_amount,
                     "tax_amount": order.tax_amount,
                     "total_amount": order.total_amount,
-                    "payment_method": payment_method,
-                    "payment_status": payment_status,
+                    **({"payments": payments_by_order[order.id]} if include_total else {
+                        "payment_method": payment_method, "payment_status": payment_status}),
                     "invoice_id": invoice_id,
                     "invoice_number": invoice_number,
                 }

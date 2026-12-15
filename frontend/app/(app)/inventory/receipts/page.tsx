@@ -2,8 +2,8 @@
 
 import { Feedback } from "@/components/ui/feedback"
 
-import { CatalogPager } from "@/components/ui/catalog-pager"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
+import { useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useState } from "react"
 
 import {
@@ -24,7 +24,6 @@ import {
   createStockReceipt,
   formatMoney,
   getStockReceipt,
-  getStockReceipts,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-api"
 import {
   emptyReceiptForm,
@@ -58,8 +57,8 @@ export default function StockReceiptsPage() {
   const [detailError, setDetailError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
-  const history = useQuery({ queryKey: ["inventory", "receipts", page], queryFn: () => getStockReceipts(page) })
-  const receipts = history.data ?? []
+  const history = usePagedCollection<StockReceiptListItem>({ path: "/inventory/receipts", queryKey: ["inventory", "receipts"], page: page, setPage: setPage, sort: "receipt_date" })
+  const receipts = history.items
   const { currency } = useWorkspaceIdentity()
   const loadingInitial = history.isLoading
   const error = history.error?.message
@@ -180,7 +179,7 @@ export default function StockReceiptsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <CatalogPager page={page} count={receipts.length} onPage={setPage} />
+              <CollectionFilters collection={history} sorts={{ receipt_date: "Date", supplier_name: "Supplier", total_cost: "Total" }} />
               <StockReceiptHistoryTable
                 receipts={receipts}
                 selectedReceiptId={selectedReceiptId}
@@ -188,6 +187,7 @@ export default function StockReceiptsPage() {
                 currency={currency}
                 onView={viewReceipt}
               />
+            {history.pager}
             </CardContent>
           </Card>
         </div>

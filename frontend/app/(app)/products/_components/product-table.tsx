@@ -4,6 +4,9 @@ import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { Table } from "@/components/ui/table"
+import { SortableHeading } from "@/components/ui/sortable-heading"
+import type { SortOrder } from "@/lib/pagination"
+import type { ProductSortField } from "@/app/(app)/products/_lib/product-api"
 
 import { Archive, Edit, Loader2 } from "lucide-react"
 import { useState } from "react"
@@ -22,6 +25,9 @@ import {
 } from "@/components/ui/alert-dialog"
 
 type ProductTableProps = {
+  sortBy: ProductSortField
+  sortOrder: SortOrder
+  onSort: (field: ProductSortField) => void
   products: Product[]
   categoryNameById: Map<string, string>
   loading: boolean
@@ -31,6 +37,9 @@ type ProductTableProps = {
 }
 
 export function ProductTable({
+  sortBy,
+  sortOrder,
+  onSort,
   products,
   categoryNameById,
   loading,
@@ -47,14 +56,12 @@ export function ProductTable({
         <Table className="w-full min-w-[820px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">SKU</th>
+              <SortableHeading active={sortBy === "name"} order={sortOrder} onSort={() => onSort("name")}>Name</SortableHeading>
+              <SortableHeading active={sortBy === "sku"} order={sortOrder} onSort={() => onSort("sku")}>SKU</SortableHeading>
               <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 text-right font-medium">Cost Price</th>
-              <th className="px-4 py-3 text-right font-medium">
-                Selling Price
-              </th>
-              <th className="px-4 py-3 font-medium">Status</th>
+              <SortableHeading active={sortBy === "cost_price"} order={sortOrder} onSort={() => onSort("cost_price")} numeric>Cost Price</SortableHeading>
+              <SortableHeading active={sortBy === "selling_price"} order={sortOrder} onSort={() => onSort("selling_price")} numeric>Selling Price</SortableHeading>
+              <SortableHeading active={sortBy === "status"} order={sortOrder} onSort={() => onSort("status")}>Status</SortableHeading>
               <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>

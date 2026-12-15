@@ -1,6 +1,9 @@
 "use client"
 
 import { Feedback } from "@/components/ui/feedback"
+import { CatalogPager } from "@/components/ui/catalog-pager"
+import { DEFAULT_PAGE_SIZE, clampPage, type PageSize, type SortOrder } from "@/lib/pagination"
+import type { ProductSortField } from "@/app/(app)/products/_lib/product-api"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useEffect, useMemo, useState } from "react"
@@ -23,7 +26,7 @@ import {
   createCategory,
   createProduct,
   getCategories,
-  getProducts,
+  getProductsPage,
   productToForm,
   updateCategory,
   updateProduct,
@@ -41,6 +44,20 @@ export default function ProductsPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
   const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [sortBy, setSortBy] = useState<ProductSortField>("name")
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc")
+
+  function handleSort(field: ProductSortField) {
+    setPage(0)
+    setSortOrder(field === sortBy && sortOrder === "asc" ? "desc" : "asc")
+    setSortBy(field)
+  }
+
+  function handlePageSize(size: PageSize) {
+    setPage(0)
+    setPageSize(size)
+  }
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [categoryId, setCategoryId] = useState("all")
   const [status, setStatus] = useState("active")
@@ -55,17 +72,18 @@ export default function ProductsPage() {
   const [form, setForm] = useState<ProductFormState>(emptyProductForm)
 
   useEffect(() => {
+    if (search === debouncedSearch) return
     const handle = window.setTimeout(() => {
       setPage(0)
       setDebouncedSearch(search)
     }, 250)
 
     return () => window.clearTimeout(handle)
-  }, [search])
+  }, [search, debouncedSearch])
 
   const productsQuery = useQuery({
-    queryKey: ["products", { search: debouncedSearch, categoryId, status, page }],
-    queryFn: () => getProducts({ search: debouncedSearch, categoryId, status, page }),
+    queryKey: ["products", "paginated", { search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }],
+    queryFn: ({ signal }) => getProductsPage({ search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }, signal),
   })
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
@@ -76,7 +94,20 @@ export default function ProductsPage() {
     queryFn: getBusinessSettings,
   })
 
-  const products = productsQuery.data ?? []
+  const products = productsQuery.data?.items ?? []
+  const total = productsQuery.data?.total
+
+  if (
+    total !== undefined &&
+    productsQuery.isSuccess &&
+    !productsQuery.isFetching &&
+    !productsQuery.isPlaceholderData
+  ) {
+    const validPage = clampPage(page, total, pageSize)
+    if (validPage !== page) {
+      setPage(validPage)
+    }
+  }
   const categories = categoriesQuery.data ?? []
   const defaultTaxRate = String(
     settingsQuery.data?.default_tax_rate ?? emptyProductForm.tax_rate
@@ -264,19 +295,27 @@ export default function ProductsPage() {
             <Feedback>{error}</Feedback>
           ) : null}
 
-          <div className="flex items-center gap-2">
-            <Button variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-            <span>Page {page + 1}</span>
-            <Button variant="outline" disabled={productsQuery.data?.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
-          </div>
           <ProductTable
             products={products}
             categoryNameById={categoryNameById}
             loading={productsQuery.isLoading}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onSort={handleSort}
             archivingId={archivingId}
             onEdit={openEditForm}
             onArchive={handleArchiveProduct}
           />
+          {!productsQuery.isError && (
+            <CatalogPager
+              page={page}
+              total={total ?? 0}
+              pageSize={pageSize}
+              loading={productsQuery.isFetching}
+              onPage={setPage}
+              onPageSize={handlePageSize}
+            />
+          )}
         </CardContent>
       </Card>
 
@@ -289,7 +328,6 @@ export default function ProductsPage() {
         </CardHeader>
         <CardContent>
           <CategoryManager
-            categories={categories}
             savingId={categorySavingId}
             creating={categoryCreating}
             onCreate={handleCreateCategory}

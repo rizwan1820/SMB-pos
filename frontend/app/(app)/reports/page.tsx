@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query"
 import type { ComponentType, SVGProps } from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   BadgeDollarSign,
   PackageSearch,
@@ -11,6 +11,8 @@ import {
   Users,
 } from "lucide-react"
 
+import { DEFAULT_PAGE_SIZE, clampPage, type PageSize } from "@/lib/pagination"
+import { CollectionFilters } from "@/components/ui/paged-collection"
 import { CatalogPager } from "@/components/ui/catalog-pager"
 import { Button } from "@/components/ui/button"
 import {
@@ -27,10 +29,9 @@ import { ReturnsSection } from "@/app/(app)/reports/_components/returns-section"
 import { SalesSection } from "@/app/(app)/reports/_components/sales-section"
 import {
   getCustomersReport,
-  getInventoryReport,
-  getProductsReport,
   getReturnsReport,
-  getSalesReport,
+  getPaginatedReport,
+  type ReportPagination,
 } from "@/app/(app)/reports/_lib/report-api"
 import type {
   CustomersReport,
@@ -73,28 +74,37 @@ export default function ReportsPage() {
   const [salesPage, setSalesPage] = useState(0)
   const [productPage, setProductPage] = useState(0)
   const [inventoryPage, setInventoryPage] = useState(0)
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [movementPage, setMovementPage] = useState(0)
+  const [movementSize, setMovementSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState("")
+  const [term, setTerm] = useState("")
+  const [sortBy, setSortBy] = useState("created_at")
+  const [sortOrder, setSortOrder] = useState("desc")
+  function resetPages() { setSalesPage(0); setProductPage(0); setInventoryPage(0); setMovementPage(0) }
+  useEffect(() => {
+    if (search.trim() === term) return
+    const timer = setTimeout(() => { setTerm(search.trim()); setSalesPage(0); setProductPage(0); setInventoryPage(0) }, 250)
+    return () => clearTimeout(timer)
+  }, [search, term])
+  const page = activeTab === "sales" ? salesPage : activeTab === "products" ? productPage : inventoryPage
+  const setPage = activeTab === "sales" ? setSalesPage : activeTab === "products" ? setProductPage : setInventoryPage
+  const paginated = ["sales", "products", "inventory"].includes(activeTab)
+  const sorts: Record<string, string> = activeTab === "sales" ? { created_at: "Date", total_amount: "Total" } : activeTab === "products" ? { name: "Name", sku: "SKU" } : { name: "Name", sku: "SKU", current_stock: "Stock", inventory_value: "Value" }
+  const params = new URLSearchParams({ include_total: "true", limit: String(pageSize), offset: String(page * pageSize),
+    search: term, sort_by: sortBy, sort_order: sortOrder, movement_offset: String(movementPage * movementSize), movement_limit: String(movementSize) })
   const hasValidRange =
     rangeState.range !== "custom" ||
     Boolean(rangeState.startDate && rangeState.endDate)
-  const reportQuery = useQuery<ReportResult>({
+  const reportQuery = useQuery<ReportResult & { pagination?: ReportPagination; movement_pagination?: ReportPagination }>({
     queryKey: [
       "reports",
-      activeTab,
+      activeTab, params.toString(),
       activeTab === "inventory" ? inventoryPage : rangeState,
       activeTab === "sales" ? salesPage : activeTab === "products" ? productPage : 0,
     ],
-    queryFn: () => {
-      if (activeTab === "sales") {
-        return getSalesReport(rangeState, salesPage)
-      }
-
-      if (activeTab === "products") {
-        return getProductsReport(rangeState, productPage)
-      }
-
-      if (activeTab === "inventory") {
-        return getInventoryReport(inventoryPage)
-      }
+    queryFn: ({ signal }) => {
+      if (paginated) return getPaginatedReport<ReportResult>(activeTab, rangeState, params, signal)
 
       if (activeTab === "customers") {
         return getCustomersReport(rangeState)
@@ -105,6 +115,14 @@ export default function ReportsPage() {
     enabled: activeTab === "inventory" || hasValidRange,
   })
   const activeReport = reportQuery.data ?? null
+  if (reportQuery.isSuccess && !reportQuery.isFetching && activeReport?.pagination) {
+    const valid = clampPage(page, activeReport.pagination.total, pageSize)
+    if (valid !== page) setPage(valid)
+    if (activeReport.movement_pagination) {
+      const validMovement = clampPage(movementPage, activeReport.movement_pagination.total, movementSize)
+      if (validMovement !== movementPage) setMovementPage(validMovement)
+    }
+  }
   const error =
     reportQuery.error instanceof Error ? reportQuery.error.message : null
 
@@ -117,7 +135,7 @@ export default function ReportsPage() {
         </p>
       </div>
 
-      <DateRangeFilter value={rangeState} onChange={value => { setSalesPage(0); setRangeState(value) }} />
+      <DateRangeFilter value={rangeState} onChange={value => { resetPages(); setRangeState(value) }} />
 
       <div className="flex flex-wrap gap-2">
         {tabs.map((tab) => {
@@ -128,7 +146,7 @@ export default function ReportsPage() {
               key={tab.value}
               type="button"
               variant={activeTab === tab.value ? "default" : "outline"}
-              onClick={() => setActiveTab(tab.value)}
+              onClick={() => { setActiveTab(tab.value); resetPages(); setSearch(""); setTerm(""); setSortBy(tab.value === "sales" ? "created_at" : "name"); setSortOrder(tab.value === "sales" ? "desc" : "asc") }}
             >
               <Icon aria-hidden="true" />
               {tab.label}
@@ -137,6 +155,9 @@ export default function ReportsPage() {
         })}
       </div>
 
+      {paginated && <CollectionFilters collection={{ search, setSearch, sortBy, sortOrder,
+        setSort: value => { setSortBy(value); resetPages() }, setDirection: value => { setSortOrder(value); resetPages() } }}
+        sorts={sorts} label="Search report rows" />}
       {error ? (
         <Card className="rounded-lg border-destructive/30 bg-destructive/5">
           <CardHeader>
@@ -154,23 +175,26 @@ export default function ReportsPage() {
       ) : null}
 
       {activeTab === "sales" && activeReport ? (
-        <div className="space-y-3"><CatalogPager page={salesPage} count={(activeReport as SalesReport).order_totals.length} onPage={setSalesPage} /><SalesSection report={activeReport as SalesReport} /></div>
+        <div className="space-y-3"><SalesSection report={activeReport as SalesReport} /></div>
       ) : null}
 
       {activeTab === "products" && activeReport ? (
-        <div className="space-y-3"><ProductsSection report={activeReport as ProductsReport} /><CatalogPager page={productPage} count={(activeReport as ProductsReport).low_stock_products.length} onPage={setProductPage} /></div>
+        <div className="space-y-3"><ProductsSection report={activeReport as ProductsReport} /></div>
       ) : null}
 
       {activeTab === "inventory" && activeReport ? (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Button variant="outline" disabled={!inventoryPage} onClick={() => setInventoryPage(inventoryPage - 1)}>Previous</Button>
-            <span>Page {inventoryPage + 1}</span>
-            <Button variant="outline" disabled={(inventoryPage + 1) * 25 >= (activeReport as InventoryReport).total_products} onClick={() => setInventoryPage(inventoryPage + 1)}>Next</Button>
-          </div>
-          <InventorySection report={activeReport as InventoryReport} />
+          <InventorySection report={activeReport as InventoryReport} movementPager={
+            <CatalogPager page={movementPage} onPage={setMovementPage} pageSize={movementSize}
+              onPageSize={size => { setMovementSize(size); setMovementPage(0) }} loading={reportQuery.isFetching}
+              total={activeReport.movement_pagination?.total ?? 0} />
+          } />
         </div>
       ) : null}
+
+      {paginated && <CatalogPager page={page} onPage={setPage} pageSize={pageSize}
+        onPageSize={size => { setPageSize(size); resetPages() }} loading={reportQuery.isFetching}
+        total={activeReport?.pagination?.total ?? 0} />}
 
       {activeTab === "customers" && activeReport ? (
         <CustomersSection report={activeReport as CustomersReport} />

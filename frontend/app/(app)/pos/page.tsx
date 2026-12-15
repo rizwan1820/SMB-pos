@@ -1,9 +1,10 @@
 "use client"
 
+import { usePagedCollection } from "@/components/ui/paged-collection"
 import { Feedback } from "@/components/ui/feedback"
 
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { useWorkspaceIdentity } from "@/components/workspace-identity"
@@ -20,7 +21,6 @@ import { CartPanel } from "@/app/(app)/pos/_components/cart-panel"
 import { CheckoutSummary } from "@/app/(app)/pos/_components/checkout-summary"
 import { ProductPicker } from "@/app/(app)/pos/_components/product-picker"
 import {
-  getPosProducts,
   toNumber,
 } from "@/app/(app)/pos/_lib/pos-api"
 import type {
@@ -36,7 +36,6 @@ export default function PosPage() {
   const submitting = useRef(false)
   const [pending, setPending] = useState(false)
   const [cartItems, setCartItems] = useState<CartItem[]>([])
-  const [productSearch, setProductSearch] = useState("")
   const [selectedCustomerId, setSelectedCustomerId] = useState("")
   const [discountAmount, setDiscountAmount] = useState("0")
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash")
@@ -47,19 +46,9 @@ export default function PosPage() {
     null
   )
 
-  const [term, setTerm] = useState("")
   const [page, setPage] = useState(0)
-  useEffect(() => {
-    const timer = setTimeout(() => { setTerm(productSearch.trim()); setPage(0) }, 200)
-    return () => clearTimeout(timer)
-  }, [productSearch])
-  const productsQuery = useQuery({
-    queryKey: ["pos", "products", term, page],
-    queryFn: () => getPosProducts(term, page),
-  })
-  const products = (productsQuery.data ?? []).filter(
-    (product) => product.status !== "archived"
-  )
+  const productsQuery = usePagedCollection<Product>({ path: "/products", queryKey: ["pos", "products"], page, setPage, sort: "name", direction: "asc", filters: { status: "active", barcode_priority: "true" } })
+  const products = productsQuery.items.filter(product => product.status !== "archived")
   const loading = productsQuery.isLoading
   const error = productsQuery.error instanceof Error ? productsQuery.error.message : null
 
@@ -187,6 +176,7 @@ export default function PosPage() {
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["reports"] }),
         queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+        queryClient.invalidateQueries({ queryKey: ["customers", "profile"] }),
         queryClient.invalidateQueries({ queryKey: ["returns", "orders"] }),
       ])
     } catch (err) {
@@ -225,18 +215,14 @@ export default function PosPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-2 flex items-center gap-2">
-              <Button variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Previous</Button>
-              <span>Page {page + 1}</span>
-              <Button variant="outline" disabled={products.length !== 25} onClick={() => setPage(page + 1)}>Next</Button>
-            </div>
             <ProductPicker
               products={products}
-              search={productSearch}
-              loading={loading || term !== productSearch.trim()}
-              onSearchChange={setProductSearch}
+              search={productsQuery.search}
+              loading={loading || productsQuery.searching}
+              onSearchChange={productsQuery.setSearch}
               onAddProduct={addProduct}
             />
+            {productsQuery.pager}
           </CardContent>
         </Card>
 

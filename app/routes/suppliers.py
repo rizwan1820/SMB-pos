@@ -1,8 +1,9 @@
 from uuid import UUID
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from app.auth.dependencies import get_current_user
+from app.auth.dependencies import get_current_user, get_tenant_read
 from app.schemas.supplier import SupplierCreate, SupplierUpdate
 from app.services import supplier_service
 
@@ -11,10 +12,22 @@ router = APIRouter()
 
 
 @router.get("/suppliers")
-def get_suppliers(current_user=Depends(get_current_user), search: str = "", active_only: bool = False,
-                  limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0)):
-    return supplier_service.get_suppliers_for_business(
-        current_user, search, active_only, limit, offset
+def get_suppliers(
+    verified=Depends(get_tenant_read, scope="function"),
+    search: str = "",
+    active_only: bool = False,
+    limit: int = Query(25, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    include_total: bool = False,
+    sort_by: Literal["name", "contact_person", "phone", "email", "status"] = "name",
+    sort_order: Literal["asc", "desc"] = "asc",
+):
+    current_user, db = verified
+    return supplier_service.get_suppliers_in_transaction(
+        db, current_user, search, active_only, limit, offset,
+        include_total=include_total,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
 
 

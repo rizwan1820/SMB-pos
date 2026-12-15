@@ -1,3 +1,4 @@
+from app.services.pagination import paginate_query, collection_query
 from datetime import date, datetime, time, timezone
 from decimal import Decimal
 from importlib import import_module
@@ -213,7 +214,7 @@ def dashboard_in_transaction(db, range_name, start_date, end_date, current_user)
         "low_stock_count": row.low_stock_count,
     }
 
-def get_sales_report(range_name, start_date, end_date, current_user, limit=25, offset=0):
+def get_sales_report(range_name, start_date, end_date, current_user, limit=25, offset=0, include_total=False, search=None, sort_by=None, sort_order="asc"):
     db = tenant_session(current_user)
 
     try:
@@ -262,7 +263,7 @@ def get_sales_report(range_name, start_date, end_date, current_user, limit=25, o
             .all()
         )
 
-        order_totals = (
+        query = (
             completed_orders_query(
                 db,
                 current_user.business_id,
@@ -275,11 +276,15 @@ def get_sales_report(range_name, start_date, end_date, current_user, limit=25, o
                 Order.total_amount,
                 Order.status,
             )
-            .order_by(Order.created_at.desc(), Order.id).limit(limit).offset(offset)
-            .all()
         )
+        query = collection_query(query, columns={"created_at": Order.created_at, "total_amount": Order.total_amount},
+                                 sort_by=sort_by or "created_at", sort_order=sort_order if include_total else "desc",
+                                 search=search, searches=(Order.id, Order.status))
+        page = paginate_query(query.order_by(Order.id), limit=limit, offset=offset, include_total=include_total)
+        order_totals = page["items"] if include_total else page
 
         return {
+            **({"pagination": {key: page[key] for key in ("total", "limit", "offset")}} if include_total else {}),
             "sales_over_time": [
                 {
                     "date": row.date.date().isoformat(),
@@ -311,7 +316,7 @@ def get_sales_report(range_name, start_date, end_date, current_user, limit=25, o
         db.close()
 
 
-def get_products_report(range_name, start_date, end_date, current_user, limit=25, offset=0):
+def get_products_report(range_name, start_date, end_date, current_user, limit=25, offset=0, include_total=False, search=None, sort_by=None, sort_order="asc"):
     db = tenant_session(current_user)
 
     try:
@@ -365,12 +370,15 @@ def get_products_report(range_name, start_date, end_date, current_user, limit=25
             .all()
         )
 
-        low_stock_products = low_stock_query(
-            db,
-            current_user.business_id,
-        ).order_by(Product.name, Product.id).limit(limit).offset(offset).all()
+        query = low_stock_query(db, current_user.business_id)
+        query = collection_query(query, columns={"name": Product.name, "sku": Product.sku},
+                                 sort_by=sort_by or "name", sort_order=sort_order,
+                                 search=search, searches=(Product.name, Product.sku))
+        page = paginate_query(query.order_by(Product.id), limit=limit, offset=offset, include_total=include_total)
+        low_stock_products = page["items"] if include_total else page
 
         return {
+            **({"pagination": {key: page[key] for key in ("total", "limit", "offset")}} if include_total else {}),
             "top_by_quantity": [
                 {
                     "product_id": row.product_id,
@@ -546,7 +554,7 @@ def get_returns_report(range_name, start_date, end_date, current_user):
         db.close()
 
 
-def get_inventory_report(current_user, limit=25, offset=0):
+def get_inventory_report(current_user, limit=25, offset=0, include_total=False, search=None, sort_by="name", sort_order="asc", movement_offset=0, movement_limit=25):
     db = tenant_session(current_user)
 
     try:
@@ -582,16 +590,27 @@ def get_inventory_report(current_user, limit=25, offset=0):
             .cte("catalog")
         )
 
-        page = select(catalog).order_by(catalog.c.name, catalog.c.id).limit(limit).offset(offset).subquery()
+        columns = {"name": catalog.c.name, "sku": catalog.c.sku, "current_stock": catalog.c.current_stock,
+                   "inventory_value": catalog.c.inventory_value}
+        if sort_by not in columns or sort_order not in {"asc", "desc"}:
+            raise HTTPException(status_code=422, detail="Invalid inventory sort")
+        column = columns[sort_by]
+        filtered = select(catalog)
+        if search and search.strip():
+            from sqlalchemy import or_
+            filtered = filtered.where(or_(catalog.c.name.ilike(f"%{search.strip()}%"), catalog.c.sku.ilike(f"%{search.strip()}%")))
+        filtered_catalog = filtered.subquery()
+        filtered_total = db.scalar(select(func.count()).select_from(filtered_catalog)) if include_total else None
+        page = filtered.order_by(column.desc() if sort_order == "desc" else column.asc(), catalog.c.id).limit(limit).offset(offset).subquery()
         totals = select(func.sum(catalog.c.inventory_value).label("full_value"),
                         func.count().label("total_rows")).select_from(catalog).subquery()
         # Preserve totals even when the requested page is empty.
         rows = db.execute(select(page, totals.c.full_value, totals.c.total_rows)
                           .select_from(totals.outerjoin(page, true()))
-                          .order_by(page.c.name, page.c.id)).all()
+                          .order_by(page.c[sort_by].desc() if sort_order == "desc" else page.c[sort_by].asc(), page.c.id)).all()
         inventory_rows = [row for row in rows if row.id is not None]
 
-        movement_rows = (
+        movement_query = (
             db.query(
                 InventoryMovement.created_at,
                 Product.name.label("product_name"),
@@ -606,13 +625,16 @@ def get_inventory_report(current_user, limit=25, offset=0):
                 InventoryMovement.business_id == current_user.business_id,
                 Product.business_id == current_user.business_id,
             )
-            .order_by(InventoryMovement.created_at.desc())
-            .limit(100)
-            .all()
+            .order_by(InventoryMovement.created_at.desc(), InventoryMovement.id)
         )
+        movement_page = paginate_query(movement_query, limit=movement_limit if include_total else 100,
+                                       offset=movement_offset if include_total else 0, include_total=include_total)
+        movement_rows = movement_page["items"] if include_total else movement_page
 
         total_inventory_value = decimal_value(rows[0].full_value or 0)
         return {
+            **({"pagination": {"total": filtered_total, "limit": limit, "offset": offset},
+                "movement_pagination": {key: movement_page[key] for key in ("total", "limit", "offset")}} if include_total else {}),
             "total_products": rows[0].total_rows,
             "current_inventory": [
                 {

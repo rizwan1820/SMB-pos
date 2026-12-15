@@ -7,6 +7,7 @@ from app.models.category import Category
 from app.models.product import Product
 from app.models.product_supplier import ProductSupplier
 from app.models.supplier import Supplier
+from app.services.pagination import paginate_query
 
 
 def get_products_for_business(
@@ -25,7 +26,8 @@ def products_in_transaction(
     db, current_user,
     search=None,
     category_id=None,
-    status=None, limit=25, offset=0
+    status=None, limit=25, offset=0,
+    include_total=False, sort_by="name", sort_order="asc", barcode_priority=False
 ):
     business_id = current_user.business_id
     query = db.query(Product).filter(Product.business_id == business_id)
@@ -46,11 +48,33 @@ def products_in_transaction(
     if status:
         query = query.filter(Product.status == status)
 
-    if limit is not None:
-        if search:
-            query = query.order_by((Product.barcode == search).desc().nullslast())
-        query = query.order_by(Product.name, Product.id).limit(limit).offset(offset)
-    return query.all()
+    if limit is None:
+        if include_total:
+            raise ValueError("Pagination requires a limit")
+        return query.all()
+
+    sort_columns = {
+        "name": Product.name,
+        "sku": Product.sku,
+        "cost_price": Product.cost_price,
+        "selling_price": Product.selling_price,
+        "status": Product.status,
+    }
+
+    if sort_by not in sort_columns or sort_order not in ("asc", "desc"):
+        raise ValueError("Invalid product sorting")
+
+    column = sort_columns[sort_by]
+    ordering = column.desc() if sort_order == "desc" else column.asc()
+
+    if search and (not include_total or barcode_priority):
+        query = query.order_by((Product.barcode == search).desc().nullslast())
+
+    query = query.order_by(ordering.nullslast(), Product.id)
+
+    return paginate_query(
+        query, limit=limit, offset=offset, include_total=include_total
+    )
 
 
 def create_product(product, current_user):

@@ -1,3 +1,4 @@
+from typing import Literal
 from datetime import date
 from uuid import UUID
 
@@ -16,6 +17,9 @@ def get_invoices(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
     limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
+    include_total: bool = False,
+    sort_by: Literal["invoice_date", "invoice_number", "customer_name", "total_amount"] = "invoice_date",
+    sort_order: Literal["asc", "desc"] = "desc",
     current_user=Depends(get_current_user),
 ):
     return invoice_service.get_invoices(
@@ -23,6 +27,7 @@ def get_invoices(
         search=search,
         start_date=start_date,
         end_date=end_date, limit=limit, offset=offset,
+        include_total=include_total, sort_by=sort_by, sort_order=sort_order,
     )
 
 

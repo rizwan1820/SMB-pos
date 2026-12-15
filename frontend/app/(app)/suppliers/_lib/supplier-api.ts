@@ -1,3 +1,4 @@
+import type { PageSize, SortOrder, PaginatedResponse } from "@/lib/pagination"
 import { sessionFetch } from "@/components/session-cache"
 import type {
   Supplier,
@@ -59,6 +60,57 @@ function supplierPayload(form: SupplierFormState) {
 export async function getSuppliers(search: string, page: number, activeOnly = false) {
   const params = new URLSearchParams({ search, limit: "25", offset: String(page * 25), active_only: String(activeOnly) })
   return fetchJson<Supplier[]>(`/suppliers?${params}`)
+}
+
+export type SupplierSortField =
+  | "name"
+  | "contact_person"
+  | "phone"
+  | "email"
+  | "status"
+
+export async function getSuppliersPage(
+  filters: {
+    page: number
+    pageSize: PageSize
+    search: string
+    sortBy: SupplierSortField
+    sortOrder: SortOrder
+    activeOnly?: boolean
+  },
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({
+    limit: String(filters.pageSize),
+    offset: String(filters.page * filters.pageSize),
+    include_total: "true",
+    sort_by: filters.sortBy,
+    sort_order: filters.sortOrder,
+    active_only: String(filters.activeOnly ?? false),
+  })
+
+  if (filters.search.trim()) {
+    params.set("search", filters.search.trim())
+  }
+
+  const data = await fetchJson<PaginatedResponse<Supplier>>(
+    `/suppliers?${params}`,
+    { signal },
+  )
+
+  if (
+    !data ||
+    !Array.isArray(data.items) ||
+        data.items.length > data.limit ||
+    !Number.isSafeInteger(data.total) ||
+    data.total < 0 ||
+    data.limit !== filters.pageSize ||
+    data.offset !== filters.page * filters.pageSize
+  ) {
+    throw new Error("Invalid supplier pagination response.")
+  }
+
+  return data
 }
 
 export async function createSupplier(form: SupplierFormState) {

@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -18,6 +18,10 @@ def get_products(
     search: Optional[str] = Query(default=None),
     category_id: Optional[UUID] = Query(default=None),
     status: Optional[str] = Query(default=None),
+    include_total: bool = Query(default=False),
+    barcode_priority: bool = Query(default=False),
+    sort_by: Literal["name", "sku", "cost_price", "selling_price", "status"] = Query(default="name"),
+    sort_order: Literal["asc", "desc"] = Query(default="asc"),
     verified=Depends(get_tenant_read, scope="function")
 ):
     actor, db = verified
@@ -26,7 +30,10 @@ def get_products(
         limit=limit, offset=offset,
         search=search,
         category_id=category_id,
-        status=status
+        status=status,
+        include_total=include_total, barcode_priority=barcode_priority,
+        sort_by=sort_by,
+        sort_order=sort_order,
     )
 
 

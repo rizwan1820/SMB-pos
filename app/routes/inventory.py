@@ -1,3 +1,5 @@
+from typing import Literal
+from pydantic import BaseModel
 from uuid import UUID
 
 from app.schemas.stock_quantity import StockRoute
@@ -53,10 +55,20 @@ def create_stock_receipt(
     )
 
 
-@router.get("/inventory/receipts", response_model=list[StockReceiptListItem])
+class StockReceiptPage(BaseModel):
+    items: list[StockReceiptListItem]
+    total: int
+    limit: int
+    offset: int
+
+
+@router.get("/inventory/receipts", response_model=list[StockReceiptListItem] | StockReceiptPage)
 def get_stock_receipts(current_user=Depends(get_current_user), limit: int = Query(25, ge=1, le=100),
-                       offset: int = Query(0, ge=0)):
-    return stock_receipt_service.get_stock_receipts(current_user, limit, offset)
+                       offset: int = Query(0, ge=0), include_total: bool = False,
+                       search: str | None = Query(None, max_length=200),
+                       sort_by: Literal["receipt_date", "supplier_name", "total_cost"] = "receipt_date",
+                       sort_order: Literal["asc", "desc"] = "desc"):
+    return stock_receipt_service.get_stock_receipts(current_user, limit, offset, include_total, search, sort_by, sort_order)
 
 
 @router.get(
@@ -74,8 +86,11 @@ def get_stock_receipt(
 
 
 @router.get("/inventory/low-stock")
-def get_low_stock_products(limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), current_user=Depends(get_current_user)):
-    return inventory_service.get_low_stock_products(current_user, limit, offset)
+def get_low_stock_products(limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0), current_user=Depends(get_current_user),
+                           include_total: bool = False, search: str | None = Query(None, max_length=200),
+                           sort_by: Literal["name", "sku", "current_stock"] = "name",
+                           sort_order: Literal["asc", "desc"] = "asc"):
+    return inventory_service.get_low_stock_products(current_user, limit, offset, include_total, search, sort_by, sort_order)
 
 
 @router.get("/inventory/products/{product_id}/stock")
@@ -94,11 +109,14 @@ def get_product_movements(
     product_id: UUID,
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    include_total: bool = False, search: str | None = Query(None, max_length=200),
+    sort_by: Literal["created_at", "movement_type", "quantity"] = "created_at",
+    sort_order: Literal["asc", "desc"] = "desc",
     current_user=Depends(get_current_user)
 ):
     return inventory_service.get_product_movements(
         product_id,
-        current_user, limit, offset
+        current_user, limit, offset, include_total, search, sort_by, sort_order
     )
 
 

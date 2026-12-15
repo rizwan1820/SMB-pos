@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from app.schemas.stock_quantity import StockRoute
@@ -27,8 +28,10 @@ def checkout(
 
 @router.get("/orders")
 def get_orders(current_user=Depends(get_current_user), limit: int = Query(25, ge=1, le=100),
-               offset: int = Query(0, ge=0)):
-    return order_service.get_orders(current_user, limit, offset)
+               offset: int = Query(0, ge=0), include_total: bool = False,
+               search: str | None = Query(None, max_length=200),
+               sort_by: Literal["created_at", "total_amount", "status"] = "created_at", sort_order: Literal["asc", "desc"] = "desc"):
+    return order_service.get_orders(current_user, limit, offset, include_total, search, sort_by, sort_order)
 
 
 @router.get("/orders/{order_id}")

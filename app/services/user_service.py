@@ -12,7 +12,8 @@ from app.models.profile import Profile
 from app.models.role import Role
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import select
+from sqlalchemy import select, or_
+from app.services.pagination import paginate_query
 
 def user_response(profile: Profile | Actor, role_name=None):
     return {
@@ -118,8 +119,12 @@ def get_users(current_user, limit: int = 50, offset: int = 0):
         return get_users_in_transaction(db, current_user, limit, offset)
 
 
-def get_users_in_transaction(db, current_user, limit, offset):
-    users = (
+def get_users_in_transaction(
+    db, current_user, limit, offset, *,
+    include_total=False, search="",
+    sort_by="created_at", sort_order="desc",
+):
+    query = (
         db.query(Profile, Role.name.label("role_name"))
         .join(Role, Role.id == Profile.role_id)
         .filter(
@@ -127,14 +132,50 @@ def get_users_in_transaction(db, current_user, limit, offset):
             Profile.is_platform_admin.is_(False),
             Role.business_id == current_user.business_id,
         )
-        .order_by(Profile.created_at.desc())
-        .limit(limit).offset(offset)
-        .all()
     )
+
+    search = search.strip()
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(or_(
+            Profile.name.ilike(pattern),
+            Profile.email.ilike(pattern),
+            Profile.designation.ilike(pattern),
+            Role.name.ilike(pattern),
+            Profile.status.ilike(pattern),
+        ))
+
+    columns = {
+        "name": Profile.name,
+        "email": Profile.email,
+        "designation": Profile.designation,
+        "role": Role.name,
+        "status": Profile.status,
+        "created_at": Profile.created_at,
+    }
+
+    if sort_by not in columns or sort_order not in ("asc", "desc"):
+        raise ValueError("Invalid user sorting")
+
+    column = columns[sort_by]
+    ordering = column.desc() if sort_order == "desc" else column.asc()
+    query = query.order_by(ordering.nullslast(), Profile.id)
+
+    result = paginate_query(
+        query, limit=limit, offset=offset,
+        include_total=include_total,
+    )
+
+    if include_total:
+        result["items"] = [
+            user_response(profile, role_name)
+            for profile, role_name in result["items"]
+        ]
+        return result
 
     return [
         user_response(profile, role_name)
-        for profile, role_name in users
+        for profile, role_name in result
     ]
 
 

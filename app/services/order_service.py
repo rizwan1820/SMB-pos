@@ -1,3 +1,4 @@
+from app.services.pagination import paginate_query, collection_query, map_page
 from app.models.product import Product
 from importlib import import_module
 from time import sleep
@@ -77,17 +78,18 @@ def order_response(order, order_items=None, payment=None, invoice=None):
     return response
 
 
-def get_orders(current_user, limit=25, offset=0):
+def get_orders(current_user, limit=25, offset=0, include_total=False, search=None, sort_by="created_at", sort_order="desc"):
     db = tenant_session(current_user)
     try:
-        rows = (db.query(Order, Invoice, Customer.name)
-                .outerjoin(Invoice, (Invoice.order_id == Order.id) & (Invoice.business_id == Order.business_id))
-                .outerjoin(Customer, (Customer.id == Order.customer_id) & (Customer.business_id == Order.business_id))
-                .filter(Order.business_id == current_user.business_id)
-                .order_by(Order.created_at.desc(), Order.id)
-                .limit(limit).offset(offset).all())
-        return [dict(order_response(order, invoice=invoice), customer_name=name) for order, invoice, name in rows]
-
+        query = (db.query(Order, Invoice, Customer.name)
+                 .outerjoin(Invoice, (Invoice.order_id == Order.id) & (Invoice.business_id == Order.business_id))
+                 .outerjoin(Customer, (Customer.id == Order.customer_id) & (Customer.business_id == Order.business_id))
+                 .filter(Order.business_id == current_user.business_id))
+        query = collection_query(query, columns={"created_at": Order.created_at, "total_amount": Order.total_amount,
+                                                 "status": Order.status}, sort_by=sort_by, sort_order=sort_order,
+                                 searches=(Order.id, Invoice.invoice_number, Customer.name, Order.status), search=search)
+        page = paginate_query(query.order_by(Order.id), limit=limit, offset=offset, include_total=include_total)
+        return map_page(page, lambda row: dict(order_response(row[0], invoice=row[1]), customer_name=row[2]))
     finally:
         db.close()
 

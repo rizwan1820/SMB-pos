@@ -2,7 +2,7 @@
 
 import { Feedback } from "@/components/ui/feedback"
 
-import { CatalogPager } from "@/components/ui/catalog-pager"
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 
@@ -17,7 +17,6 @@ import { OrderDetailPanel } from "@/app/(app)/orders/_components/order-detail-pa
 import { OrdersTable } from "@/app/(app)/orders/_components/orders-table"
 import {
   getOrder,
-  getOrders,
 } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderSummary } from "@/app/(app)/orders/_lib/order-types"
 
@@ -25,14 +24,14 @@ export default function OrdersPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
 
   const [orderPage, setOrderPage] = useState(0)
-  const ordersQuery = useQuery({ queryKey: ["orders", "page", orderPage], queryFn: () => getOrders(orderPage) })
+  const ordersQuery = usePagedCollection<OrderSummary>({ path: "/orders", queryKey: ["orders", "page"], page: orderPage, setPage: setOrderPage, sort: "created_at" })
   const orderDetailQuery = useQuery({
     queryKey: ["orders", "detail", selectedOrderId],
     queryFn: () => getOrder(selectedOrderId as string),
     enabled: Boolean(selectedOrderId),
   })
 
-  const orders = ordersQuery.data ?? []
+  const orders = ordersQuery.items
   const selectedOrder = orderDetailQuery.data ?? null
   const error =
     ordersQuery.error instanceof Error ? ordersQuery.error.message : null
@@ -66,13 +65,14 @@ export default function OrdersPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <CatalogPager page={orderPage} count={orders.length} onPage={setOrderPage} />
+            <CollectionFilters collection={ordersQuery} sorts={{ created_at: "Date", total_amount: "Total", status: "Status" }} />
             <OrdersTable
               orders={orders}
               selectedOrderId={selectedOrderId}
               loading={ordersQuery.isLoading}
               onSelectOrder={selectOrder}
             />
+            {ordersQuery.pager}
           </CardContent>
         </Card>
 

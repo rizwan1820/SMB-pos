@@ -4,7 +4,7 @@ import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { Feedback } from "@/components/ui/feedback"
 
 import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
-import { CatalogPager } from "@/components/ui/catalog-pager"
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useRef, useState } from "react"
 
@@ -18,9 +18,10 @@ import {
 import { ReturnCreatePanel } from "@/app/(app)/returns/_components/return-create-panel"
 import { ReturnDetailPanel } from "@/app/(app)/returns/_components/return-detail-panel"
 import { ReturnsHistoryTable } from "@/app/(app)/returns/_components/returns-history-table"
-import { createReturn, getOrder, getOrders, getReturn, getReturns, toNumber } from "@/app/(app)/returns/_lib/return-api"
+import { createReturn, getOrder, getReturn, toNumber } from "@/app/(app)/returns/_lib/return-api"
 import type {
   OrderDetail,
+  OrderSummary,
   ReturnFormItem,
   ReturnPayload,
   ReturnSummary,
@@ -53,11 +54,11 @@ export default function ReturnsPage() {
   const [success, setSuccess] = useState<string | null>(null)
 
   const [orderPage, setOrderPage] = useState(0)
-  const ordersQuery = useQuery({ queryKey: ["returns", "orders", orderPage], queryFn: () => getOrders(orderPage) })
+  const ordersQuery = usePagedCollection<OrderSummary>({ path: "/orders", queryKey: ["returns", "orders"], page: orderPage, setPage: setOrderPage })
   const [returnPage, setReturnPage] = useState(0)
-  const returnsQuery = useQuery({ queryKey: ["returns", "page", returnPage], queryFn: () => getReturns(returnPage) })
-  const orders = ordersQuery.data ?? []
-  const returns = returnsQuery.data ?? []
+  const returnsQuery = usePagedCollection<ReturnSummary>({ path: "/returns", queryKey: ["returns", "page"], page: returnPage, setPage: setReturnPage, sort: "created_at" })
+  const orders = ordersQuery.items
+  const returns = returnsQuery.items
   const loading = ordersQuery.isLoading || returnsQuery.isLoading
   const error =
     (ordersQuery.error instanceof Error ? ordersQuery.error.message : null) ??
@@ -222,6 +223,10 @@ export default function ReturnsPage() {
         queryClient.invalidateQueries({ queryKey: ["inventory"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["customers", "profile"] }),
+        queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+        queryClient.invalidateQueries({ queryKey: ["products"] }),
+        queryClient.invalidateQueries({ queryKey: ["pos", "products"] }),
       ])
     } catch (err) {
       setFormError(
@@ -266,7 +271,8 @@ export default function ReturnsPage() {
           {formError ? (
             <Feedback>{formError}</Feedback>
           ) : null}
-          <CatalogPager page={orderPage} count={orders.length} onPage={setOrderPage} />
+          <CollectionFilters collection={ordersQuery} sorts={{ created_at: "Date", total_amount: "Total", status: "Status" }} />
+          {ordersQuery.pager}
             <ReturnCreatePanel
             orders={orders}
             order={selectedOrder}
@@ -300,13 +306,14 @@ export default function ReturnsPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <CatalogPager page={returnPage} count={returns.length} onPage={setReturnPage} />
+            <CollectionFilters collection={returnsQuery} sorts={{ created_at: "Date", reason: "Reason" }} />
             <ReturnsHistoryTable
               returns={returns}
               selectedReturnId={selectedReturnId}
               loading={loading}
               onSelectReturn={selectReturn}
             />
+            {returnsQuery.pager}
           </CardContent>
         </Card>
 

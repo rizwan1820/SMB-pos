@@ -1,3 +1,4 @@
+from app.services.pagination import paginate_query, collection_query
 from fastapi import HTTPException
 from sqlalchemy import func, insert
 from sqlalchemy.exc import IntegrityError
@@ -110,7 +111,7 @@ def get_product_stock(product_id, current_user):
         db.close()
 
 
-def get_low_stock_products(current_user, limit=25, offset=0):
+def get_low_stock_products(current_user, limit=25, offset=0, include_total=False, search=None, sort_by="name", sort_order="asc"):
     db = tenant_session(current_user)
 
     try:
@@ -128,7 +129,7 @@ def get_low_stock_products(current_user, limit=25, offset=0):
 
         current_stock = func.coalesce(stock_totals.c.current_stock, 0)
 
-        products = (
+        query = (
             db.query(
                 Product.id,
                 Product.name,
@@ -145,11 +146,13 @@ def get_low_stock_products(current_user, limit=25, offset=0):
                 Product.status.not_ilike("archived"),
                 current_stock <= Product.low_stock_threshold
             )
-            .order_by(Product.name, Product.id).limit(limit).offset(offset)
-            .all()
         )
+        query = collection_query(query, columns={"name": Product.name, "sku": Product.sku, "current_stock": current_stock}, sort_by=sort_by,
+                                 sort_order=sort_order, search=search, searches=(Product.name, Product.sku))
+        page = paginate_query(query.order_by(Product.id), limit=limit, offset=offset, include_total=include_total)
+        products = page["items"] if include_total else page
 
-        return [
+        items = [
             {
                 "id": product.id,
                 "name": product.name,
@@ -159,6 +162,8 @@ def get_low_stock_products(current_user, limit=25, offset=0):
             }
             for product in products
         ]
+
+        return dict(page, items=items) if include_total else items
 
     finally:
         db.close()
@@ -214,7 +219,7 @@ def adjust_stock(adjustment, current_user):
         db.close()
 
 
-def get_product_movements(product_id, current_user, limit=25, offset=0):
+def get_product_movements(product_id, current_user, limit=25, offset=0, include_total=False, search=None, sort_by="created_at", sort_order="desc"):
     db = tenant_session(current_user)
 
     try:
@@ -233,17 +238,19 @@ def get_product_movements(product_id, current_user, limit=25, offset=0):
                 detail="Product not found"
             )
 
-        movements = (
+        query = (
             db.query(InventoryMovement)
             .filter(
                 InventoryMovement.product_id == product_id,
                 InventoryMovement.business_id == current_user.business_id
             )
-            .order_by(InventoryMovement.created_at.desc(), InventoryMovement.id.desc()).limit(limit).offset(offset)
-            .all()
         )
+        query = collection_query(query, columns={"created_at": InventoryMovement.created_at, "movement_type": InventoryMovement.movement_type, "quantity": InventoryMovement.quantity}, sort_by=sort_by,
+                                 sort_order=sort_order, search=search, searches=(InventoryMovement.reference, InventoryMovement.notes, InventoryMovement.movement_type))
+        page = paginate_query(query.order_by(InventoryMovement.id), limit=limit, offset=offset, include_total=include_total)
+        movements = page["items"] if include_total else page
 
-        return [
+        items = [
             {
                 "movement_type": movement.movement_type,
                 "quantity": movement.quantity,
@@ -254,6 +261,8 @@ def get_product_movements(product_id, current_user, limit=25, offset=0):
             }
             for movement in movements
         ]
+
+        return dict(page, items=items) if include_total else items
 
     finally:
         db.close()

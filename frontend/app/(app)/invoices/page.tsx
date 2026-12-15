@@ -6,13 +6,13 @@ import { Feedback } from "@/components/ui/feedback"
 
 import { Table } from "@/components/ui/table"
 
-import { CatalogPager } from "@/components/ui/catalog-pager"
-import { sessionFetch } from "@/components/session-cache"
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 
-import { useQuery } from "@tanstack/react-query"
+
+
 import Link from "next/link"
-import { useEffect, useState } from "react"
-import { Eye, FileText, Search, X } from "lucide-react"
+import { useState } from "react"
+import { Eye, FileText, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -33,51 +33,7 @@ type InvoiceSummary = {
   order_id: string
   customer_name: string | null
   total_amount: string | number
-  payment_method: string | null
-  payment_status: string | null
-}
-
-function apiUrl(endpoint: string) {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL
-
-  if (!baseUrl) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.")
-  }
-
-  return `${baseUrl}${endpoint}`
-}
-
-async function getInvoices(filters: {
-  page: number
-  search: string
-  startDate: string
-  endDate: string
-}) {
-  const params = new URLSearchParams({ limit: "25", offset: String(filters.page * 25) })
-
-  if (filters.search.trim()) {
-    params.set("search", filters.search.trim())
-  }
-
-  if (filters.startDate) {
-    params.set("start_date", filters.startDate)
-  }
-
-  if (filters.endDate) {
-    params.set("end_date", filters.endDate)
-  }
-
-  const query = params.toString()
-  const response = await sessionFetch(apiUrl(`/invoices${query ? `?${query}` : ""}`), {
-    credentials: "include",
-  })
-
-  if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || "Unable to load invoices.")
-  }
-
-  return response.json() as Promise<InvoiceSummary[]>
+  payments: { id: string; method: string; status: string }[]
 }
 
 function formatDate(value: string) {
@@ -102,32 +58,19 @@ function titleCase(value: string | null) {
 
 export default function InvoicesPage() {
   const [page, setPage] = useState(0)
-  const [search, setSearch] = useState("")
-  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
 
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      setPage(0)
-      setDebouncedSearch(search)
-    }, 250)
-
-    return () => window.clearTimeout(handle)
-  }, [search])
-
-  const invoicesQuery = useQuery({
-    queryKey: ["invoices", { search: debouncedSearch, startDate, endDate, page }],
-    queryFn: () => getInvoices({ search: debouncedSearch, startDate, endDate, page }),
-  })
-  const invoices = invoicesQuery.data ?? []
+  const invoicesQuery = usePagedCollection<InvoiceSummary>({ path: "/invoices", queryKey: ["invoices"], page, setPage,
+    sort: "invoice_date", filters: { ...(startDate ? { start_date: startDate } : {}), ...(endDate ? { end_date: endDate } : {}) } })
+  const invoices = invoicesQuery.items
   const { currency } = useWorkspaceIdentity()
   const error =
     invoicesQuery.error instanceof Error ? invoicesQuery.error.message : null
 
   function clearFilters() {
     setPage(0)
-    setSearch("")
+    invoicesQuery.setSearch("")
     setStartDate("")
     setEndDate("")
   }
@@ -150,22 +93,7 @@ export default function InvoicesPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 lg:grid-cols-[minmax(220px,1fr)_160px_160px_auto] lg:items-end">
-            <div className="space-y-1.5">
-              <Label htmlFor="invoice-search">Search</Label>
-              <div className="relative">
-                <Search
-                  aria-hidden="true"
-                  className="absolute left-2.5 top-2 size-4 text-muted-foreground"
-                />
-                <Input
-                  id="invoice-search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className="pl-8"
-                  placeholder="Invoice, order, or customer"
-                />
-              </div>
-            </div>
+            <CollectionFilters collection={invoicesQuery} sorts={{ invoice_date: "Date", invoice_number: "Invoice", customer_name: "Customer", total_amount: "Total" }} />
 
             <div className="space-y-1.5">
               <Label htmlFor="invoice-start-date">Start Date</Label>
@@ -191,7 +119,7 @@ export default function InvoicesPage() {
               type="button"
               variant="outline"
               onClick={clearFilters}
-              disabled={!search && !startDate && !endDate}
+              disabled={!invoicesQuery.search && !startDate && !endDate}
             >
               <X aria-hidden="true" />
               Clear
@@ -202,7 +130,6 @@ export default function InvoicesPage() {
             <Feedback>{error}</Feedback>
           ) : null}
 
-          <CatalogPager page={page} count={invoices.length} onPage={setPage} />
           <div className="overflow-x-auto rounded-lg border">
             <Table className="w-full min-w-[820px] text-sm">
               <thead className="bg-muted/60 text-left">
@@ -251,10 +178,9 @@ export default function InvoicesPage() {
                         {formatMoney(invoice.total_amount, currency)}
                       </td>
                       <td className="px-3 py-3">
-                        <div>{titleCase(invoice.payment_method)}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {titleCase(invoice.payment_status)}
-                        </div>
+                        {invoice.payments.length === 0 ? "Not recorded" : invoice.payments.map(payment => (
+                          <div key={payment.id}>{titleCase(payment.method)} - {titleCase(payment.status)}</div>
+                        ))}
                       </td>
                       <td className="px-3 py-3 text-right">
                         <Link
@@ -271,6 +197,7 @@ export default function InvoicesPage() {
               </tbody>
             </Table>
           </div>
+          {invoicesQuery.pager}
         </CardContent>
       </Card>
     </main>

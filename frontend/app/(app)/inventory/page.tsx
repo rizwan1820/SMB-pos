@@ -22,17 +22,17 @@ import { ProductSelector, type Option } from "@/app/(app)/inventory/_components/
 import {
   createInventoryMovement,
   formatQuantity,
-  getLowStockProducts,
-  getProductMovements,
   getProductStock,
 } from "@/app/(app)/inventory/_lib/inventory-api"
 import {
   emptyInventoryForm,
   InventoryAction,
   InventoryFormState,
+  InventoryMovement,
+  LowStockProduct,
 } from "@/app/(app)/inventory/_lib/inventory-types"
 
-import { CatalogPager } from "@/components/ui/catalog-pager"
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 
 export default function InventoryPage() {
   const queryClient = useQueryClient()
@@ -46,24 +46,17 @@ export default function InventoryPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
 
-  const lowStockQuery = useQuery({
-    queryKey: ["inventory", "low-stock", lowPage],
-    queryFn: () => getLowStockProducts(lowPage),
-  })
+  const lowStockQuery = usePagedCollection<LowStockProduct>({ path: "/inventory/low-stock", queryKey: ["inventory", "low-stock"], page: lowPage, setPage: setLowPage, sort: "name", direction: "asc" })
   const stockQuery = useQuery({
     queryKey: ["inventory", "stock", selectedProductId],
     queryFn: () => getProductStock(selectedProductId),
     enabled: Boolean(selectedProductId),
   })
-  const movementsQuery = useQuery({
-    queryKey: ["inventory", "movements", selectedProductId, movementPage],
-    queryFn: () => getProductMovements(selectedProductId, movementPage),
-    enabled: Boolean(selectedProductId),
-  })
+  const movementsQuery = usePagedCollection<InventoryMovement>({ path: `/inventory/products/${selectedProductId}/movements`, queryKey: ["inventory", "movements", selectedProductId], page: movementPage, setPage: setMovementPage, enabled: Boolean(selectedProductId) })
 
-  const lowStockProducts = lowStockQuery.data ?? []
+  const lowStockProducts = lowStockQuery.items
   const stock = stockQuery.data ?? null
-  const movements = movementsQuery.data ?? []
+  const movements = movementsQuery.items
   const loadingProduct =
     Boolean(selectedProductId) &&
     (stockQuery.isLoading || movementsQuery.isLoading)
@@ -228,12 +221,13 @@ export default function InventoryPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <CollectionFilters collection={movementsQuery} sorts={{ created_at: "Date", movement_type: "Type", quantity: "Quantity" }} />
               <MovementHistoryTable
                 movements={movements}
                 loading={loadingProduct}
                 hasSelectedProduct={Boolean(selectedProductId)}
               />
-              {selectedProductId && <CatalogPager page={movementPage} count={movements.length} onPage={setMovementPage} />}
+              {selectedProductId && movementsQuery.pager}
             </CardContent>
           </Card>
         </div>
@@ -246,12 +240,13 @@ export default function InventoryPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <CollectionFilters collection={lowStockQuery} sorts={{ name: "Name", sku: "SKU", current_stock: "Stock" }} />
             <LowStockList
               products={lowStockProducts}
               loading={lowStockQuery.isLoading}
               onSelectProduct={id => { setMovementPage(0); setPicked(null); setSelectedProductId(id) }}
             />
-            <CatalogPager page={lowPage} count={lowStockProducts.length} onPage={setLowPage} />
+            {lowStockQuery.pager}
           </CardContent>
         </Card>
       </div>

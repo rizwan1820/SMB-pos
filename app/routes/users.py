@@ -13,6 +13,7 @@ from app.services import invitation_service, report_service, user_service
 from app.schemas.report import ReportRange
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from uuid import UUID
+from typing import Literal
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development")
 IS_PRODUCTION = ENVIRONMENT == "production"
@@ -30,15 +31,39 @@ def create_user(
 
 
 @router.get("/users")
-def get_users(verified=Depends(require_permission("users.read")),
-              include_permissions: bool = False,
-              limit: int = Query(default=50, ge=1, le=100),
-              offset: int = Query(default=0, ge=0)):
+def get_users(
+    verified=Depends(require_permission("users.read")),
+    include_permissions: bool = False,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    include_total: bool = False,
+    search: str = "",
+    sort_by: Literal[
+        "name", "email", "designation",
+        "role", "status", "created_at"
+    ] = "created_at",
+    sort_order: Literal["asc", "desc"] = "desc",
+):
     current_user, db = verified
-    users = user_service.get_users_in_transaction(db, current_user, limit, offset)
+
+    users = user_service.get_users_in_transaction(
+        db, current_user, limit, offset,
+        include_total=include_total,
+        search=search,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+
     if include_permissions:
-        grants = role_grants(db, current_user.business_id, current_user.role_id) & ADMIN_PERMISSIONS
+        grants = role_grants(
+            db, current_user.business_id, current_user.role_id
+        ) & ADMIN_PERMISSIONS
+
+        if include_total:
+            return {**users, "permissions": sorted(grants)}
+
         return {"users": users, "permissions": sorted(grants)}
+
     return users
 
 

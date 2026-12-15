@@ -1,3 +1,4 @@
+from app.services.pagination import paginate_query, collection_query
 from decimal import Decimal, ROUND_HALF_UP
 
 from fastapi import HTTPException
@@ -158,11 +159,11 @@ def create_stock_receipt(receipt_create, current_user):
         db.close()
 
 
-def get_stock_receipts(current_user, limit=25, offset=0):
+def get_stock_receipts(current_user, limit=25, offset=0, include_total=False, search=None, sort_by="receipt_date", sort_order="desc"):
     db = tenant_session(current_user)
 
     try:
-        receipts = (
+        query = (
             db.query(StockReceipt, Supplier.name.label("supplier_name"))
             .join(
                 Supplier,
@@ -172,14 +173,16 @@ def get_stock_receipts(current_user, limit=25, offset=0):
                 StockReceipt.business_id == current_user.business_id,
                 Supplier.business_id == current_user.business_id,
             )
-            .order_by(
-                StockReceipt.receipt_date.desc(),
-                StockReceipt.created_at.desc(), StockReceipt.id,
-            ).limit(limit).offset(offset)
-            .all()
         )
+        query = collection_query(query, columns={"receipt_date": StockReceipt.receipt_date,
+                                 "supplier_name": Supplier.name, "total_cost": StockReceipt.total_cost},
+                                 sort_by=sort_by, sort_order=sort_order, search=search,
+                                 searches=(Supplier.name, StockReceipt.reference, StockReceipt.id))
+        page = paginate_query(query.order_by(StockReceipt.created_at.desc(), StockReceipt.id),
+                              limit=limit, offset=offset, include_total=include_total)
+        receipts = page["items"] if include_total else page
 
-        return [
+        items = [
             {
                 "id": receipt.id,
                 "supplier_id": receipt.supplier_id,
@@ -192,6 +195,8 @@ def get_stock_receipts(current_user, limit=25, offset=0):
             }
             for receipt, supplier_name in receipts
         ]
+
+        return dict(page, items=items) if include_total else items
 
     finally:
         db.close()

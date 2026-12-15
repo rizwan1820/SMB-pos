@@ -1,3 +1,4 @@
+from app.services.pagination import paginate_query, collection_query
 from app.models.product import Product
 from decimal import Decimal, ROUND_HALF_UP
 from importlib import import_module
@@ -107,16 +108,16 @@ def return_detail_response(return_record, return_items, refund, order, invoice):
     return response
 
 
-def get_returns(current_user, limit=25, offset=0):
+def get_returns(current_user, limit=25, offset=0, include_total=False, search=None, sort_by="created_at", sort_order="desc"):
     db = tenant_session(current_user)
 
     try:
-        returns = (
-            db.query(Return)
-            .filter(Return.business_id == current_user.business_id)
-            .order_by(Return.created_at.desc(), Return.id).limit(limit).offset(offset)
-            .all()
-        )
+        query = db.query(Return).filter(Return.business_id == current_user.business_id)
+        query = collection_query(query, columns={"created_at": Return.created_at, "reason": Return.reason},
+                                 sort_by=sort_by, sort_order=sort_order, search=search,
+                                 searches=(Return.id, Return.order_id, Return.reason))
+        page = paginate_query(query.order_by(Return.id), limit=limit, offset=offset, include_total=include_total)
+        returns = page["items"] if include_total else page
 
         return_ids = [
             return_record.id
@@ -139,13 +140,15 @@ def get_returns(current_user, limit=25, offset=0):
             for refund in refunds
         }
 
-        return [
+        items = [
             return_summary_response(
                 return_record,
                 refund_by_return_id.get(return_record.id),
             )
             for return_record in returns
         ]
+
+        return dict(page, items=items) if include_total else items
 
     finally:
         db.close()

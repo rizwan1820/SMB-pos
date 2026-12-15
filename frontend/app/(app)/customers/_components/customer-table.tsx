@@ -3,6 +3,9 @@
 import { LoadingState } from "@/components/ui/skeleton"
 
 import { Table } from "@/components/ui/table"
+import { SortableHeading } from "@/components/ui/sortable-heading"
+import type { SortOrder } from "@/lib/pagination"
+import type { CustomerSortField } from "@/app/(app)/customers/_lib/customer-api"
 
 import Link from "next/link"
 import { Archive, Edit, Eye, Loader2 } from "lucide-react"
@@ -11,6 +14,9 @@ import { Button } from "@/components/ui/button"
 import type { Customer } from "@/app/(app)/customers/_lib/customer-types"
 
 type CustomerTableProps = {
+  sortBy: CustomerSortField
+  sortOrder: SortOrder
+  onSort: (field: CustomerSortField) => void
   customers: Customer[]
   loading: boolean
   archivingId: string | null
@@ -19,6 +25,9 @@ type CustomerTableProps = {
 }
 
 export function CustomerTable({
+  sortBy,
+  sortOrder,
+  onSort,
   customers,
   loading,
   archivingId,
@@ -31,10 +40,10 @@ export function CustomerTable({
         <Table className="w-full min-w-[720px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Phone</th>
-              <th className="px-4 py-3 font-medium">Email</th>
-              <th className="px-4 py-3 font-medium">Status</th>
+              <SortableHeading active={sortBy === "name"} order={sortOrder} onSort={() => onSort("name")}>Name</SortableHeading>
+              <SortableHeading active={sortBy === "phone"} order={sortOrder} onSort={() => onSort("phone")}>Phone</SortableHeading>
+              <SortableHeading active={sortBy === "email"} order={sortOrder} onSort={() => onSort("email")}>Email</SortableHeading>
+              <SortableHeading active={sortBy === "status"} order={sortOrder} onSort={() => onSort("status")}>Status</SortableHeading>
               <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>

@@ -1,3 +1,4 @@
+import { validatePage } from "@/lib/pagination"
 import { sessionFetch } from "@/components/session-cache"
 import type {
   CustomersReport,
@@ -127,4 +128,19 @@ export function formatDateTime(value: string) {
 
 export function shortId(id: string) {
   return id.slice(0, 8)
+}
+
+export type ReportPagination = { total: number; limit: number; offset: number }
+export async function getPaginatedReport<T>(tab: string, range: DateRangeState, params: URLSearchParams, signal?: AbortSignal): Promise<T & { pagination: ReportPagination; movement_pagination?: ReportPagination }> {
+  const query = new URLSearchParams(reportQuery(range))
+  params.forEach((value, key) => query.set(key, value))
+  const response = await sessionFetch(apiUrl(`/reports/${tab}?${query}`), { credentials: "include", signal })
+  if (!response.ok) throw new Error(await response.text() || "Report unavailable")
+  const data = await response.json()
+  const items = tab === "sales" ? data.order_totals : tab === "products" ? data.low_stock_products : data.current_inventory
+  validatePage({ ...data.pagination, items }, Number(params.get("limit")), Number(params.get("offset")))
+  if (tab === "inventory") {
+    validatePage({ ...data.movement_pagination, items: data.movement_history }, Number(params.get("movement_limit")), Number(params.get("movement_offset")))
+  }
+  return data
 }

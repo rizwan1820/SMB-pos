@@ -2,7 +2,7 @@ from app.auth.admin_policy import role_grants, ADMIN_PERMISSIONS
 from typing import Literal, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.auth.dependencies import get_current_user, get_tenant_read
 from app.auth.permissions import require_permission
@@ -10,7 +10,9 @@ from app.schemas.product import ProductCreate, ProductUpdate
 from app.services import product_service
 
 
-router = APIRouter()
+from app.schemas.stock_quantity import StockRoute
+
+router = APIRouter(route_class=StockRoute)
 
 
 @router.get("/products")
@@ -44,14 +46,27 @@ def get_products(
 
 
 
+@router.get("/products/catalogue-lookup")
+def resolve_catalogue(
+    resource: Literal["categories", "brands", "units", "sizes", "colours"],
+    ids: list[UUID] = Query(min_length=1, max_length=100),
+    verified=Depends(get_tenant_read, scope="function"),
+):
+    actor, db = verified
+    return product_service.resolve_product_attributes(
+        db, actor, resource, ids
+    )
+
+
 @router.post("/products")
 def create_product(
     product: ProductCreate,
+    idempotency_key: UUID | None = Header(default=None, alias="Idempotency-Key"),
     verified=Depends(require_permission("products.create"), scope="function")
 ):
     return product_service.create_product(
         product,
-        verified[0]
+        verified[0], idempotency_key
     )
 
 

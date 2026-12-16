@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.services.business_time import validate_business_timezone
+
 
 class BusinessCreate(BaseModel):
     name: str = Field(min_length=1)
@@ -27,6 +29,7 @@ class BusinessSettingsResponse(BaseModel):
     phone: str | None
     email: str | None
     currency: str
+    timezone: str
     default_tax_rate: Decimal
     tax_label: str
     invoice_prefix: str
@@ -41,6 +44,7 @@ class BusinessSettingsUpdate(BaseModel):
     phone: str | None = Field(default=None, max_length=50)
     email: EmailStr | None = None
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+    timezone: str | None = Field(default=None, max_length=100)
     default_tax_rate: Decimal | None = Field(default=None, ge=0, le=100)
     tax_label: str | None = Field(default=None, min_length=1, max_length=50)
     invoice_prefix: str | None = Field(default=None, min_length=1, max_length=20)
@@ -81,6 +85,13 @@ class BusinessSettingsUpdate(BaseModel):
             return value
 
         return value
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def validate_timezone(cls, value):
+        if value is None:
+            raise ValueError("Timezone cannot be null")
+        return validate_business_timezone(value)
 
     @field_validator("currency", mode="before")
     @classmethod

@@ -20,7 +20,7 @@ class StockQuantityTests(TestCase):
     def test_all_writers(self):
         product = {"product_id": uuid4()}
         for model, fields in (
-            (CheckoutItem, product), (OpeningStockCreate, product), (StockReceiveCreate, product),
+            (CheckoutItem, product), (OpeningStockCreate, dict(product, opening_unit_cost="0", effective_date="2026-12-16")), (StockReceiveCreate, product),
             (StockAdjustmentCreate, dict(product, adjustment_type="adjustment_out")),
             (StockReceiptItemCreate, dict(product, unit_cost="2.50")),
             (ReturnItemRequest, {"order_item_id": uuid4()}),
@@ -56,7 +56,7 @@ class StockQuantityTests(TestCase):
         with TestClient(app) as client:
             for value, status in (("NaN", 422), ("Infinity", 422), ("-Infinity", 422), ("1e999", 422), ("99999999999.999000001", 422), ("0.10000000000000000001", 422),
                                   ("99999999999.999", 200), ("1e-3", 200)):
-                payload = '{"product_id":"%s","quantity":%s}' % (uuid4(), value)
+                payload = '{"product_id":"%s","quantity":%s,"opening_unit_cost":"0","effective_date":"2026-12-16"}' % (uuid4(), value)
                 response = client.post("/stock", content=payload, headers={"content-type": "application/json"})
                 self.assertEqual(response.status_code, status)
         self.assertEqual(accepted, [Decimal("99999999999.999"), Decimal("0.001")])

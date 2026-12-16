@@ -23,6 +23,7 @@ type AppUser = {
   business_id: string
   role_id: string
   currency: string
+  timezone: string
   name: string
   is_platform_admin: boolean
 }
@@ -86,11 +87,18 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           clearSession()
           return
         }
+        if (typeof actor.timezone !== "string" || !actor.timezone.trim()) {
+          throw new Error("Business timezone unavailable")
+        }
+        new Intl.DateTimeFormat("en-US", { timeZone: actor.timezone })
         const verifiedScope = actorScope(actor)
         const previousScope = actorRef.current ? actorScope(actorRef.current) : null
         const changedActor = previousScope !== verifiedScope ||
           actorRef.current?.is_platform_admin !== actor.is_platform_admin
-        if (previousScope && changedActor) {
+        const timezoneChanged = Boolean(previousScope) &&
+          actorRef.current?.timezone !== actor.timezone
+        const changedWorkspace = changedActor || timezoneChanged
+        if (previousScope && changedWorkspace) {
           actorRef.current = null
           setUser(null)
           setScope(null)
@@ -101,8 +109,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         const currencyChanged = actorRef.current?.currency !== actor.currency
         setVerifiedCookies(cookies)
         actorRef.current = actor
-        if (changedActor || nameChanged || currencyChanged) setUser(actor)
-        if (changedActor) {
+        if (changedWorkspace || nameChanged || currencyChanged) setUser(actor)
+        if (changedWorkspace) {
           const allowed = bootstrap && !actor.is_platform_admin && payload.dashboard_allowed === true
           setInitialDashboard(allowed ? payload.dashboard : null)
           setDashboardAllowed(bootstrap ? allowed : undefined)

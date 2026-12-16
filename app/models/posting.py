@@ -14,7 +14,9 @@ class PostingRequest(Base):
         ForeignKeyConstraint(["business_id", "actor_id"], ["profiles.business_id", "profiles.id"]),
         ForeignKeyConstraint(["business_id", "order_id"], ["orders.business_id", "orders.id"]),
         UniqueConstraint("business_id", "operation", "order_id"),
-        CheckConstraint("(order_id IS NULL) = (result IS NULL)"),
+        ForeignKeyConstraint(["business_id", "opening_movement_id"], ["inventory_movements.business_id", "inventory_movements.id"], name="fk_posting_opening_movement"),
+        UniqueConstraint("business_id", "opening_movement_id", name="uq_posting_opening_movement"),
+        CheckConstraint("\n(\n    operation = 'checkout'\n    AND opening_movement_id IS NULL\n    AND ((order_id IS NULL) = (result IS NULL))\n)\nOR\n(\n    operation IN ('opening_stock', 'product_with_opening')\n    AND order_id IS NULL\n    AND ((opening_movement_id IS NULL) = (result IS NULL))\n)\n", name="ck_posting_operation_result"),
     )
 
     business_id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -23,6 +25,7 @@ class PostingRequest(Base):
     actor_id: Mapped[UUID]
     fingerprint: Mapped[str] = mapped_column(String(64))
     order_id: Mapped[UUID | None]
+    opening_movement_id: Mapped[UUID | None]
     result: Mapped[dict | None] = mapped_column(JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

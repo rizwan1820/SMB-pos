@@ -31,7 +31,7 @@ class _FractionLiteral(str):
 def _decode_object(fields):
     for key, value in fields.items():
         if isinstance(value, _FractionLiteral):
-            fields[key] = str(value) if key in {"quantity", "unit_cost", "discount_amount"} else float(value)
+            fields[key] = str(value) if key in {"quantity", "unit_cost", "opening_unit_cost", "discount_amount"} else float(value)
     return fields
 
 

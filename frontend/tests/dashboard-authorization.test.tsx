@@ -16,7 +16,7 @@ function Workspace({ currency = "USD" }: { currency?: string }) {
   const queryClient = useQueryClient()
   useEffect(() => { client = queryClient }, [queryClient])
   const access = useDashboardAccess()
-  return <><a href="/products">Products</a><button onClick={access.deny}>Deny dashboard</button><WorkspaceIdentity.Provider value={{ id: "actor-a", business_id: "business-a", role_id: "role-a", currency }}><Dashboard /></WorkspaceIdentity.Provider></>
+  return <><a href="/products">Products</a><button onClick={access.deny}>Deny dashboard</button><WorkspaceIdentity.Provider value={{ id: "actor-a", business_id: "business-a", role_id: "role-a", currency, timezone: "Asia/Karachi" }}><Dashboard /></WorkspaceIdentity.Provider></>
 }
 async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
 beforeEach(() => {

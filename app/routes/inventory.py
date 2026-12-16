@@ -4,7 +4,7 @@ from uuid import UUID
 
 from app.schemas.stock_quantity import StockRoute
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 
 from app.auth.dependencies import get_current_user
 from app.schemas.inventory import (
@@ -25,11 +25,12 @@ router = APIRouter(route_class=StockRoute)
 @router.post("/inventory/opening-stock")
 def create_opening_stock(
     stock: OpeningStockCreate,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
     current_user=Depends(get_current_user)
 ):
     return inventory_service.create_opening_stock(
         stock,
-        current_user
+        current_user, idempotency_key
     )
 
 

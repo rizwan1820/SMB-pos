@@ -16,6 +16,7 @@ def business_settings_response(business):
         "phone": business.phone,
         "email": business.email,
         "currency": business.currency,
+        "timezone": business.timezone,
         "default_tax_rate": business.default_tax_rate,
         "tax_label": business.tax_label,
         "invoice_prefix": business.invoice_prefix,
@@ -61,6 +62,7 @@ def business_response(business):
         "phone": business.phone,
         "email": business.email,
         "currency": business.currency,
+        "timezone": business.timezone,
         "created_at": business.created_at,
         "updated_at": business.updated_at,
     }

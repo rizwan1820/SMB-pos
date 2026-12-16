@@ -52,6 +52,7 @@ class ActorTests(unittest.TestCase):
         self.assertIsInstance(actor, Actor)
         self.assertEqual(actor.business_id, self.business_id)
         self.assertEqual(actor.currency, "PKR")
+        self.assertEqual(actor.timezone, "Asia/Karachi")
         with self.assertRaises(AttributeError):
             actor.business_id = uuid4()
 
@@ -70,6 +71,7 @@ class ActorTests(unittest.TestCase):
                     name="USD business",
                     status="active",
                     currency="USD",
+                    timezone="America/New_York",
                 ),
                 Role(
                     id=other_role_id,
@@ -97,6 +99,12 @@ class ActorTests(unittest.TestCase):
                 actor = resolve_actor(db, user_id)
                 self.assertEqual(actor.business_id, business_id)
                 self.assertEqual(actor.currency, currency)
+                expected_timezone = (
+                    "Asia/Karachi"
+                    if business_id == self.business_id
+                    else "America/New_York"
+                )
+                self.assertEqual(actor.timezone, expected_timezone)
 
     def test_missing_and_inactive_profile_denied(self):
         original = self.profile
@@ -154,6 +162,7 @@ class ActorTests(unittest.TestCase):
             actor = resolve_actor(db, self.user_id, session_id=session_id)
             self.assertEqual(actor.id, self.user_id)
             self.assertEqual(actor.currency, "PKR")
+            self.assertEqual(actor.timezone, "Asia/Karachi")
         self.assertEqual(len([sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]), 2)
         with Session(self.engine) as db:
             with self.assertRaises(HTTPException) as missing:

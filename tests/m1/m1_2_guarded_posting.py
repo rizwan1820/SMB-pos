@@ -37,6 +37,9 @@ def main() -> None:
         category_service, customer_service, inventory_service, order_service,
         product_service, return_service, stock_receipt_service, supplier_service,
     )
+    from app.services.business_time import business_date
+    from app.models.business import Business
+    from sqlalchemy import select
 
     engine = create_engine(make_url(raw).set(drivername="postgresql+psycopg"),
                            connect_args={"sslmode": "require", "connect_timeout": 8})
@@ -45,9 +48,12 @@ def main() -> None:
         for profile_id, _, business_id, _ in ACCOUNTS:
             with Session(engine) as db:
                 bind_verified_actor(db, profile_id)
-                actor = resolve_actor(db, profile_id)
+                actor = resolve_actor(db, str(profile_id))
                 if actor.business_id != business_id:
                     raise RuntimeError("Synthetic actor mismatch")
+                if actor.session_epoch is None:
+                    raise RuntimeError("Current session epoch required")
+                product_service.authorize_product_mutation(db, actor, "inventory.opening.post")
                 actors.append(actor)
                 db.rollback()
         modules = (category_service, customer_service, inventory_service, order_service,
@@ -70,8 +76,12 @@ def main() -> None:
                     category_id=category.id, name="M1.2 posting probe", sku="M12-PROBE",
                     barcode="M12-PROBE", cost_price=Decimal("1.00"),
                     selling_price=Decimal("2.00"), tax_rate=Decimal("0")), a)
+                with bound(a) as db:
+                    zone = db.scalar(select(Business.timezone).where(Business.id == a.business_id))
                 inventory_service.create_opening_stock(OpeningStockCreate(
-                    product_id=product.id, quantity=Decimal("5")), a)
+                    product_id=product.id, quantity=Decimal("5"),
+                    opening_unit_cost=Decimal("1.00"),
+                    effective_date=business_date(zone)), a, uuid4())
                 request = CheckoutRequest(customer_id=customer.id,
                     items=[CheckoutItem(product_id=product.id, quantity=Decimal("1"))],
                     payment_method=PaymentMethod.cash)

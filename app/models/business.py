@@ -50,6 +50,13 @@ class Business(Base):
         server_default="PKR",
     )
 
+    timezone: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        default="Asia/Karachi",
+        server_default="Asia/Karachi",
+    )
+
     default_tax_rate: Mapped[Decimal] = mapped_column(
         Numeric(5, 2),
         nullable=False,

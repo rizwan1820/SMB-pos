@@ -84,3 +84,24 @@ def checkout_status(actor, key):
         if result is None:
             raise HTTPException(404, "Operation unavailable")
         return result
+
+
+def opening_fingerprint(payload):
+    """Canonical validated input, including the supplied date (never today's date)."""
+    from datetime import date
+    from uuid import UUID
+
+    def canonical(value):
+        if isinstance(value, Decimal):
+            # Decimal.normalize() rounds under the ambient decimal context.
+            # Fingerprints must preserve every validated source digit.
+            raw = format(value, "f")
+            return (raw.rstrip("0").rstrip(".") if "." in raw else raw) if value else "0"
+        if isinstance(value, (date, UUID)):
+            return str(value)
+        if isinstance(value, dict):
+            return {key: canonical(item) for key, item in value.items()}
+        return value
+
+    return hashlib.sha256(json.dumps(canonical(payload.model_dump()), sort_keys=True,
+                                    separators=(",", ":")).encode()).hexdigest()

@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import AppLayout from "../app/(app)/layout"
 import { useMoneyFormatter } from "../lib/use-money-formatter"
+import { useWorkspaceIdentity } from "../components/workspace-identity"
 import { beginSessionTransition, endSessionTransition, notifySessionChange } from "../components/session-cache"
 
 const replace = vi.fn()
@@ -31,8 +32,8 @@ vi.mock("../components/ui/app-header", () => ({
 
 let container: HTMLDivElement
 let root: Root
-const actorA = { id: "a", business_id: "business-a", role_id: "role-a", currency: "PKR", name: "A", is_platform_admin: false }
-const actorB = { id: "b", business_id: "business-b", role_id: "role-b", currency: "USD", name: "B", is_platform_admin: false }
+const actorA = { id: "a", business_id: "business-a", role_id: "role-a", currency: "PKR", timezone: "Asia/Karachi", name: "A", is_platform_admin: false }
+const actorB = { id: "b", business_id: "business-b", role_id: "role-b", currency: "USD", timezone: "America/New_York", name: "B", is_platform_admin: false }
 async function settleSession() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)) })
 }
@@ -293,4 +294,90 @@ it("does not retain the previous tenant currency after a session switch", async 
   expect(container.textContent).not.toContain("Rs. 25,000.00")
   expect(clear).toHaveBeenCalled()
   expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+it("retires cached data when the verified business timezone changes", async () => {
+  const mounted = vi.fn()
+
+  function Workspace() {
+    const { timezone } = useWorkspaceIdentity()
+    useEffect(() => { mounted() }, [])
+    return <p>{timezone}</p>
+  }
+
+  const fetchMock = vi.mocked(fetch)
+  fetchMock.mockResolvedValueOnce(Response.json(actorA))
+
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+
+  expect(container.textContent).toContain("Asia/Karachi")
+
+  const clearBefore = clear.mock.calls.length
+
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ ...actorA, timezone: "Europe/London" })
+  )
+
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  await settleSession()
+
+  expect(container.textContent).toContain("Europe/London")
+  expect(container.textContent).not.toContain("Asia/Karachi")
+  expect(mounted).toHaveBeenCalledTimes(2)
+  expect(clear.mock.calls.length).toBeGreaterThan(clearBefore)
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+})
+
+it("does not retain the previous business timezone after a tenant switch", async () => {
+  function Workspace() {
+    const { timezone } = useWorkspaceIdentity()
+    return <p>{timezone}</p>
+  }
+
+  const fetchMock = vi.mocked(fetch)
+  fetchMock.mockResolvedValueOnce(Response.json(actorA))
+  fetchMock.mockResolvedValueOnce(Response.json(actorB))
+
+  await act(async () => root.render(<AppLayout><Workspace /></AppLayout>))
+  await settleSession()
+
+  expect(container.textContent).toContain("Asia/Karachi")
+
+  await act(async () => window.dispatchEvent(
+    new StorageEvent("storage", { key: "smb-pos:session-change" })
+  ))
+  await settleSession()
+
+  expect(container.textContent).toContain("America/New_York")
+  expect(container.textContent).not.toContain("Asia/Karachi")
+  expect(clear).toHaveBeenCalled()
+})
+
+it("rejects an invalid business timezone in the authenticated context", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ ...actorA, timezone: "Invalid/Zone" })
+  )
+
+  await act(async () => root.render(
+    <AppLayout><p>Tenant content</p></AppLayout>
+  ))
+  await settleSession()
+
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/login")
+})
+
+it("rejects a missing business timezone in the authenticated context", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({ ...actorA, timezone: null })
+  )
+
+  await act(async () => root.render(
+    <AppLayout><p>Tenant content</p></AppLayout>
+  ))
+  await settleSession()
+
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).toHaveBeenCalledWith("/login")
 })

@@ -7,8 +7,9 @@ import { DEFAULT_PAGE_SIZE, clampPage, type PageSize, type SortOrder } from "@/l
 import type { ProductSortField } from "@/app/(app)/products/_lib/product-api"
 
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { FormEvent, useEffect, useMemo, useState } from "react"
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react"
 import { PackagePlus } from "lucide-react"
+import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -25,13 +26,14 @@ import {
   archiveCategory,
   archiveProduct,
   createCategory,
-  createProduct,
-  getCategories,
+  resolveCatalogueAttributes,
   getProductsPage,
   productToForm,
   updateCategory,
   updateProduct,
 } from "@/app/(app)/products/_lib/product-api"
+import { CataloguePicker } from "@/app/(app)/products/_components/catalogue-picker"
+import { validateProductPricing } from "@/app/(app)/products/_lib/product-validation"
 import { CategoryManager } from "@/app/(app)/products/_components/category-manager"
 import {
   Category,
@@ -39,9 +41,9 @@ import {
   Product,
   ProductFormState,
 } from "@/app/(app)/products/_lib/product-types"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
 
 export default function ProductsPage() {
+  const router = useRouter()
   const identity = useWorkspaceIdentity()
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
@@ -64,6 +66,7 @@ export default function ProductsPage() {
   const [categoryId, setCategoryId] = useState("all")
   const [status, setStatus] = useState("active")
   const [saving, setSaving] = useState(false)
+  const editInFlight = useRef(false)
   const [archivingId, setArchivingId] = useState<string | null>(null)
   const [categorySavingId, setCategorySavingId] = useState<string | null>(null)
   const [categoryCreating, setCategoryCreating] = useState(false)
@@ -87,14 +90,20 @@ export default function ProductsPage() {
     queryKey: ["products", "paginated", identity.id, identity.business_id, identity.role_id, { search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }],
     queryFn: ({ signal }) => getProductsPage({ search: debouncedSearch, page, pageSize, sortBy, sortOrder, categoryId, status }, signal),
   })
+  const categoryIds = [...new Set(
+    (productsQuery.data?.items ?? [])
+      .map(product => product.category_id)
+      .filter((id): id is string => Boolean(id))
+  )].sort()
+
   const categoriesQuery = useQuery({
-    queryKey: ["categories"],
-    queryFn: getCategories,
+    queryKey: ["categories", "product-page", identity.id,
+      identity.business_id, categoryIds],
+    queryFn: ({ signal }) =>
+      resolveCatalogueAttributes("categories", categoryIds, signal),
+    enabled: categoryIds.length > 0,
   })
-  const settingsQuery = useQuery({
-    queryKey: ["business-settings"],
-    queryFn: getBusinessSettings,
-  })
+
 
   const permissions = productsQuery.isSuccess && !productsQuery.isFetching ? productsQuery.data.permissions ?? [] : []
   const canCreate = permissions.includes("products.create")
@@ -113,10 +122,11 @@ export default function ProductsPage() {
       setPage(validPage)
     }
   }
-  const categories = categoriesQuery.data ?? []
-  const defaultTaxRate = String(
-    settingsQuery.data?.default_tax_rate ?? emptyProductForm.tax_rate
+  const categories = useMemo(
+    () => Array.isArray(categoriesQuery.data) ? categoriesQuery.data : [],
+    [categoriesQuery.data]
   )
+
   const error =
     actionError ??
     (productsQuery.error instanceof Error ? productsQuery.error.message : null) ??
@@ -142,14 +152,7 @@ export default function ProductsPage() {
 
   function openAddForm() {
     if (!canCreate) return
-    setEditingProduct(null)
-    setForm({
-      ...emptyProductForm,
-      category_id: categories[0]?.id ?? "",
-      tax_rate: defaultTaxRate,
-    })
-    setFormError(null)
-    setFormOpen(true)
+    router.push("/products/new")
   }
 
   function openEditForm(product: Product) {
@@ -163,19 +166,22 @@ export default function ProductsPage() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (saving || (editingProduct ? !canUpdate : !canCreate)) {
+    if (editInFlight.current || !editingProduct || !canUpdate) {
       return
     }
 
+    const invalid = validateProductPricing(form)
+    if (invalid) {
+      setFormError(invalid)
+      return
+    }
+
+    editInFlight.current = true
     setSaving(true)
     setFormError(null)
 
     try {
-      if (editingProduct) {
-        await updateProduct(editingProduct.id, form)
-      } else {
-        await createProduct(form)
-      }
+      await updateProduct(editingProduct.id, form)
 
       setFormOpen(false)
       await invalidateProductData()
@@ -184,6 +190,7 @@ export default function ProductsPage() {
         err instanceof Error ? err.message : "Unable to save product."
       )
     } finally {
+      editInFlight.current = false
       setSaving(false)
     }
   }
@@ -210,6 +217,7 @@ export default function ProductsPage() {
   }
 
   async function handleCreateCategory(name: string) {
+    if (!canCreate || categoryCreating || categorySavingId) return false
     setCategoryCreating(true)
     setActionError(null)
 
@@ -217,18 +225,22 @@ export default function ProductsPage() {
       await createCategory(name)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["categories"] }),
+        queryClient.invalidateQueries({ queryKey: ["catalogue", "categories"] }),
         queryClient.invalidateQueries({ queryKey: ["products"] }),
       ])
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Unable to create category."
       )
+      return false
     } finally {
       setCategoryCreating(false)
     }
+    return true
   }
 
   async function handleUpdateCategory(category: Category, name: string) {
+    if (!canUpdate || categoryCreating || categorySavingId) return false
     setCategorySavingId(category.id)
     setActionError(null)
 
@@ -236,18 +248,22 @@ export default function ProductsPage() {
       await updateCategory(category.id, name)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["categories"] }),
+        queryClient.invalidateQueries({ queryKey: ["catalogue", "categories"] }),
         queryClient.invalidateQueries({ queryKey: ["products"] }),
       ])
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Unable to update category."
       )
+      return false
     } finally {
       setCategorySavingId(null)
     }
+    return true
   }
 
   async function handleArchiveCategory(category: Category) {
+    if (!canUpdate || categoryCreating || categorySavingId) return false
     setCategorySavingId(category.id)
     setActionError(null)
 
@@ -255,15 +271,18 @@ export default function ProductsPage() {
       await archiveCategory(category.id)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["categories"] }),
+        queryClient.invalidateQueries({ queryKey: ["catalogue", "categories"] }),
         queryClient.invalidateQueries({ queryKey: ["products"] }),
       ])
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : "Unable to archive category."
       )
+      return false
     } finally {
       setCategorySavingId(null)
     }
+    return true
   }
 
   return (
@@ -290,13 +309,21 @@ export default function ProductsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <ProductFilters
-            categories={categories}
             search={search}
-            categoryId={categoryId}
             status={status}
             onSearchChange={setSearch}
-            onCategoryChange={(value) => { setPage(0); setCategoryId(value) }}
             onStatusChange={(value) => { setPage(0); setStatus(value) }}
+          />
+          <CataloguePicker
+            resource="categories"
+            label="Filter by category"
+            value={categoryId === "all" ? "" : categoryId}
+            canCreate={false}
+            canUpdate={false}
+            onChange={value => {
+              setPage(0)
+              setCategoryId(value || "all")
+            }}
           />
 
           {error ? (
@@ -337,6 +364,8 @@ export default function ProductsPage() {
         </CardHeader>
         <CardContent>
           <CategoryManager
+            canCreate={canCreate}
+            canUpdate={canUpdate}
             savingId={categorySavingId}
             creating={categoryCreating}
             onCreate={handleCreateCategory}
@@ -346,15 +375,19 @@ export default function ProductsPage() {
         </CardContent>
       </Card>
 
-      {formOpen && (editingProduct ? canUpdate : canCreate) ? (
+      {formOpen && editingProduct && canUpdate ? (
         <ProductFormDialog
+          canCreateAttributes={canCreate}
+          canUpdateAttributes={canUpdate}
           categories={categories}
           editingProduct={editingProduct}
           form={form}
           formError={formError}
           saving={saving}
           onFormChange={setForm}
-          onClose={() => setFormOpen(false)}
+          onClose={() => {
+            if (!editInFlight.current) setFormOpen(false)
+          }}
           onSubmit={handleSubmit}
         />
       ) : null}

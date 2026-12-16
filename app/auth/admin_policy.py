@@ -16,11 +16,13 @@ from app.models.role_permission import RolePermission
 ADMIN_PERMISSIONS = frozenset({
     "users.read", "users.invite", "roles.read", "roles.manage", "users.assign_role", "users.deactivate", "pos.checkout", "report.dashboard",
     "products.create", "products.update",
+    "inventory.opening.post",
 })
 
 OWNER_MANAGED_PERMISSIONS = frozenset({
     "pos.checkout", "report.dashboard",
     "products.create", "products.update",
+    "inventory.opening.post",
 })
 
 

@@ -4,6 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from app.database.tenant_context import tenant_session
 from app.models.category import Category
 from app.services.pagination import paginate_query
+from app.services.product_service import authorize_product_mutation
 
 
 def create_category(category, current_user):
@@ -11,6 +12,9 @@ def create_category(category, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.create"
+        )
         new_category = Category(
             name=category.name,
             business_id=business_id
@@ -92,6 +96,9 @@ def update_category(category_id, category_update, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.update"
+        )
         category = (
             db.query(Category)
             .filter(
@@ -131,6 +138,9 @@ def archive_category(category_id, current_user):
     db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.update"
+        )
         category = (
             db.query(Category)
             .filter(

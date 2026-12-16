@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, Text, func
+from sqlalchemy import Date, CheckConstraint, text, DateTime, ForeignKey, Index, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +12,14 @@ from app.database.base import Base
 class InventoryMovement(Base):
     __tablename__ = "inventory_movements"
     __table_args__ = (
+        CheckConstraint("\n(opening_unit_cost IS NULL AND effective_date IS NULL)\nOR (\n    movement_type = 'opening'\n    AND opening_unit_cost IS NOT NULL\n    AND opening_unit_cost >= 0\n    AND effective_date IS NOT NULL\n    AND quantity > 0\n)\n", name="ck_inventory_opening_snapshot"),
+        Index(
+            "uq_inventory_single_opening",
+            "business_id", "product_id",
+            unique=True,
+            postgresql_where=text("movement_type = 'opening'"),
+            sqlite_where=text("movement_type = 'opening'"),
+        ),
         Index(
             "ix_inventory_movements_business_product_cover",
             "business_id",
@@ -60,6 +68,10 @@ class InventoryMovement(Base):
         Numeric(14, 3),
         nullable=False
     )
+
+    opening_unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
+    effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     reference: Mapped[str | None] = mapped_column(
         String(255),

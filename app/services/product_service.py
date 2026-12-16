@@ -1,9 +1,10 @@
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import or_, func
 from sqlalchemy.exc import IntegrityError
 
 from app.database.tenant_context import tenant_session
 from app.models.category import Category
+from app.models.catalogue import Brand, Unit, Size, Colour
 from app.models.product import Product
 from app.models.product_supplier import ProductSupplier
 from app.models.supplier import Supplier
@@ -21,6 +22,9 @@ from app.models.permission import Permission
 
 
 def authorize_product_mutation(db, actor, permission):
+    permissions = {permission} if isinstance(permission, str) else set(permission)
+    if not permissions:
+        raise HTTPException(403, "Permission denied")
     if actor.is_platform_admin:
         raise HTTPException(403, "Permission denied")
 
@@ -51,8 +55,10 @@ def authorize_product_mutation(db, actor, permission):
             Profile.session_epoch == actor.session_epoch,
             Profile.is_platform_admin.is_(False),
             RolePermission.business_id == actor.business_id,
-            Permission.name == permission,
+            Permission.name.in_(permissions),
         )
+        .group_by(Profile.id)
+        .having(func.count(func.distinct(Permission.name)) == len(permissions))
     ).first()
 
     if allowed is None:
@@ -136,65 +142,150 @@ def products_in_transaction(
     )
 
 
-def create_product(product, current_user):
+PRODUCT_ATTRIBUTES = {
+    "category_id": Category,
+    "brand_id": Brand,
+    "unit_id": Unit,
+    "size_id": Size,
+    "colour_id": Colour,
+}
+
+
+def resolve_product_attributes(db, actor, resource, ids):
+    models = {
+        "categories": Category,
+        "brands": Brand,
+        "units": Unit,
+        "sizes": Size,
+        "colours": Colour,
+    }
+
+    model = models.get(resource)
+
+    if model is None or not 1 <= len(ids) <= 100:
+        raise HTTPException(422, "Invalid catalogue lookup")
+
+    if actor.is_platform_admin:
+        raise HTTPException(403, "Permission denied")
+
+    rows = (
+        db.query(model.id, model.name, model.status)
+        .filter(
+            model.business_id == actor.business_id,
+            model.id.in_(ids),
+        )
+        .all()
+    )
+
+    return [
+        {"id": row.id, "name": row.name, "status": row.status}
+        for row in rows
+    ]
+
+
+def validate_product_attributes(db, business_id, values):
+    for field, model in PRODUCT_ATTRIBUTES.items():
+        attribute_id = values.get(field)
+
+        if attribute_id is None:
+            continue
+
+        row = (
+            db.query(model)
+            .filter(
+                model.id == attribute_id,
+                model.business_id == business_id,
+                model.status == "active",
+            )
+            .with_for_update(read=True)
+            .first()
+        )
+
+        if row is None:
+            label = field.removesuffix("_id").capitalize()
+            raise HTTPException(
+                404, f"{label} not found or inactive"
+            )
+
+
+def is_barcode_conflict(error):
+    original = error.orig
+
+    return (
+        getattr(original, "sqlstate", None) == "23505"
+        and getattr(
+            getattr(original, "diag", None),
+            "constraint_name", None,
+        ) == "uq_products_business_active_barcode"
+    )
+
+
+def create_product_in_transaction(db, product, current_user):
+    """Create and flush only; the caller owns the transaction."""
     business_id = current_user.business_id
+    validate_product_attributes(
+        db, business_id, product.model_dump()
+    )
+
+    automatic = product.sku is None
+    attempts = MAX_SKU_ATTEMPTS if automatic else 1
+
+    for attempt in range(attempts):
+        sku = (
+            (
+                next_product_sku(db, business_id)
+                if attempt == 0
+                else recover_product_sku(db, business_id)
+            )
+            if automatic else product.sku
+        )
+        try:
+            with db.begin_nested():
+                new_product = Product(
+                    business_id=business_id,
+                    category_id=product.category_id,
+                    brand_id=product.brand_id,
+                    unit_id=product.unit_id,
+                    size_id=product.size_id,
+                    colour_id=product.colour_id,
+                    description=product.description,
+                    model_number=product.model_number,
+                    manufacturer_reference=product.manufacturer_reference,
+                    wholesale_price=product.wholesale_price,
+                    name=product.name,
+                    sku=sku,
+                    barcode=product.barcode,
+                    cost_price=product.cost_price,
+                    selling_price=product.selling_price,
+                    tax_rate=product.tax_rate,
+                    low_stock_threshold=product.low_stock_threshold
+                )
+                db.add(new_product)
+                db.flush()
+            break
+        except IntegrityError as error:
+            if automatic and is_sku_conflict(error):
+                continue
+            raise
+    else:
+        raise HTTPException(
+            status_code=409,
+            detail="Automatic SKU allocation unavailable"
+        )
+
+    return new_product
+
+
+def create_product(product, current_user, idempotency_key=None):
+    if product.opening_stock is not None:
+        from app.services.inventory_service import post_opening
+        return post_opening(product.opening_stock, current_user, idempotency_key, product=product)
     db = tenant_session(current_user)
 
     try:
         authorize_product_mutation(db, current_user, "products.create")
 
-        category = (
-            db.query(Category)
-            .filter(
-                Category.id == product.category_id,
-                Category.business_id == business_id
-            )
-            .first()
-        )
-
-        if not category:
-            raise HTTPException(
-                status_code=404,
-                detail="Category not found"
-            )
-
-        automatic = product.sku is None
-        attempts = MAX_SKU_ATTEMPTS if automatic else 1
-
-        for attempt in range(attempts):
-            sku = (
-                (
-                    next_product_sku(db, business_id)
-                    if attempt == 0
-                    else recover_product_sku(db, business_id)
-                )
-                if automatic else product.sku
-            )
-            try:
-                with db.begin_nested():
-                    new_product = Product(
-                        business_id=business_id,
-                        category_id=product.category_id,
-                        name=product.name,
-                        sku=sku,
-                        barcode=product.barcode,
-                        cost_price=product.cost_price,
-                        selling_price=product.selling_price,
-                        tax_rate=product.tax_rate,
-                        low_stock_threshold=product.low_stock_threshold
-                    )
-                    db.add(new_product)
-                    db.flush()
-                break
-            except IntegrityError as error:
-                if automatic and is_sku_conflict(error):
-                    continue
-                raise
-        else:
-            raise HTTPException(
-                status_code=409,
-                detail="Automatic SKU allocation unavailable"
-            )
+        new_product = create_product_in_transaction(db, product, current_user)
 
         # INSERT RETURNING already hydrated generated fields during flush.
         # Detach before commit so serialization cannot open a second transaction.
@@ -205,6 +296,12 @@ def create_product(product, current_user):
 
     except IntegrityError as error:
         db.rollback()
+        if is_barcode_conflict(error):
+            raise HTTPException(
+                status_code=409,
+                detail="Barcode already exists on an active product"
+            ) from None
+
         if is_sku_conflict(error):
             raise HTTPException(
                 status_code=409,
@@ -233,6 +330,7 @@ def update_product(product_id, product_update, current_user):
                 Product.id == product_id,
                 Product.business_id == business_id
             )
+            .with_for_update()
             .first()
         )
 
@@ -244,32 +342,35 @@ def update_product(product_id, product_update, current_user):
 
         updates = product_update.model_dump(exclude_unset=True)
 
-        if "category_id" in updates:
-            category = (
-                db.query(Category)
-                .filter(
-                    Category.id == updates["category_id"],
-                    Category.business_id == business_id
-                )
-                .first()
-            )
+        changed_attributes = {
+            field: updates[field]
+            for field in PRODUCT_ATTRIBUTES
+            if field in updates
+            and updates[field] != getattr(product, field)
+        }
 
-            if not category:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Category not found"
-                )
+        validate_product_attributes(
+            db, business_id, changed_attributes
+        )
 
         for field, value in updates.items():
             setattr(product, field, value)
 
-        db.commit()
+        db.flush()
         db.refresh(product)
+        db.expunge(product)
+        db.commit()
 
         return product
 
     except IntegrityError as error:
         db.rollback()
+        if is_barcode_conflict(error):
+            raise HTTPException(
+                status_code=409,
+                detail="Barcode already exists on an active product"
+            ) from None
+
         if is_sku_conflict(error):
             raise HTTPException(
                 status_code=409,
@@ -309,8 +410,10 @@ def archive_product(product_id, current_user):
 
         product.status = "archived"
 
-        db.commit()
+        db.flush()
         db.refresh(product)
+        db.expunge(product)
+        db.commit()
 
         return product
 

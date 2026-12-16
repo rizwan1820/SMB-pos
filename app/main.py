@@ -1,3 +1,4 @@
+from app.routes import catalogue
 from app.routes import businesses, categories, products, roles, suppliers, users, inventory, customers, orders, invoices, returns, reports
 
 import os
@@ -29,6 +30,7 @@ app.include_router(businesses.router)
 app.include_router(roles.router)
 app.include_router(users.router)
 app.include_router(categories.router)
+app.include_router(catalogue.router)
 app.include_router(products.router)
 app.include_router(suppliers.router)
 app.include_router(inventory.router)

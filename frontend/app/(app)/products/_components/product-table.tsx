@@ -94,7 +94,7 @@ export function ProductTable({
                     {product.sku}
                   </td>
                   <td className="px-4 py-3">
-                    {categoryNameById.get(product.category_id) ?? "-"}
+                    {product.category_id ? categoryNameById.get(product.category_id) ?? "-" : "-"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatCurrency(product.cost_price)}

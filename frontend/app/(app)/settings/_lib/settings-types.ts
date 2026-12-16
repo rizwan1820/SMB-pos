@@ -6,6 +6,7 @@ export type BusinessSettings = {
   phone: string | null
   email: string | null
   currency: string
+  timezone: string
   default_tax_rate: string | number
   tax_label: string
   invoice_prefix: string

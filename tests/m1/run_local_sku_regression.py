@@ -85,6 +85,285 @@ def main():
             return product_service.create_product(payload(sku, tenant), actors[tenant])
 
         with patch.object(product_service, "tenant_session", scoped):
+            # REV-003 catalogue integration.
+            from app.services import catalogue_service
+            from app.schemas.catalogue import CatalogueCreate, CatalogueUpdate
+            from decimal import Decimal
+
+            def expect_error(code, action):
+                try:
+                    action()
+                except HTTPException as error:
+                    assert error.status_code == code, str(error)
+                else:
+                    raise AssertionError(f"Expected HTTP {code}")
+
+            with patch.object(catalogue_service, "tenant_session", scoped):
+                print("\n=== REV-003 LIVE CATALOGUE ===")
+
+                attributes = {}
+                foreign_attributes = {}
+
+                for resource in ("brands", "units", "sizes", "colours"):
+                    label = prefix + "-" + resource
+
+                    row = catalogue_service.create_attribute(
+                        resource, CatalogueCreate(name=label), actor
+                    )
+
+                    foreign = catalogue_service.create_attribute(
+                        resource, CatalogueCreate(name=label), actors[1]
+                    )
+
+                    field = resource[:-1] + "_id"
+                    attributes[field] = row["id"]
+                    foreign_attributes[field] = foreign["id"]
+
+                    expect_error(
+                        409,
+                        lambda: catalogue_service.create_attribute(
+                            resource,
+                            CatalogueCreate(name=label.upper()),
+                            actor,
+                        ),
+                    )
+
+                    expect_error(
+                        404,
+                        lambda: catalogue_service.mutate_attribute(
+                            resource, foreign["id"], actor,
+                            payload=CatalogueUpdate(name="Denied"),
+                        ),
+                    )
+
+                    expect_error(
+                        403,
+                        lambda: catalogue_service.create_attribute(
+                            resource,
+                            CatalogueCreate(name="Denied"),
+                            replace(actor, role_id=uuid4()),
+                        ),
+                    )
+
+                    with scoped(actor) as db:
+                        model = catalogue_service.catalogue_model(resource)
+                        assert db.scalar(
+                            select(model.id).where(model.id == foreign["id"])
+                        ) is None
+
+                    print("PASS:", resource, "uniqueness, isolation, authorization")
+
+                print("\n=== NAME-ONLY PRODUCT ===")
+
+                minimal = product_service.create_product(
+                    ProductCreate(name=prefix + "-minimal"), actor
+                )
+
+                assert minimal.category_id is None
+                assert minimal.barcode is None
+                assert minimal.sku.startswith("SKU-")
+                assert minimal.cost_price == 0
+                assert minimal.selling_price == 0
+
+                print("PASS: Name-only creation and automatic SKU")
+
+                print("\n=== FULL PRODUCT ATTRIBUTES ===")
+
+                barcode = "000" + uuid4().hex[:20]
+
+                full = product_service.create_product(
+                    ProductCreate(
+                        name=prefix + "-full",
+                        category_id=categories[0],
+                        barcode=barcode,
+                        cost_price="100.25",
+                        selling_price="150.50",
+                        wholesale_price="125.75",
+                        low_stock_threshold="2.125",
+                        description="Synthetic catalogue test",
+                        model_number="001",
+                        manufacturer_reference="REF-001",
+                        **attributes,
+                    ),
+                    actor,
+                )
+
+                for field, value in attributes.items():
+                    assert getattr(full, field) == value
+
+                assert full.wholesale_price == Decimal("125.75")
+                assert full.low_stock_threshold == Decimal("2.125")
+                assert full.barcode == barcode
+
+                for field, value in foreign_attributes.items():
+                    expect_error(
+                        404,
+                        lambda: product_service.create_product(
+                            ProductCreate(
+                                name=prefix + "-foreign",
+                                **{field: value},
+                            ),
+                            actor,
+                        ),
+                    )
+
+                    expect_error(
+                        404,
+                        lambda: product_service.update_product(
+                            full.id,
+                            ProductUpdate(**{field: value}),
+                            actor,
+                        ),
+                    )
+
+                print("PASS: Attribute persistence and foreign assignment denial")
+
+                print("\n=== BARCODE UNIQUENESS AND ROLLBACK ===")
+
+                before = counter()
+
+                expect_error(
+                    409,
+                    lambda: product_service.create_product(
+                        ProductCreate(
+                            name=prefix + "-duplicate",
+                            barcode=barcode,
+                        ),
+                        actor,
+                    ),
+                )
+
+                assert counter() == before
+
+                other_barcode = product_service.create_product(
+                    ProductCreate(
+                        name=prefix + "-other",
+                        barcode=barcode,
+                    ),
+                    actors[1],
+                )
+
+                assert other_barcode.barcode == barcode
+
+                race_barcode = prefix + "-race"
+
+                def barcode_writer(_):
+                    try:
+                        product_service.create_product(
+                            ProductCreate(
+                                name=prefix + "-race",
+                                barcode=race_barcode,
+                            ),
+                            actor,
+                        )
+                        return 200
+                    except HTTPException as error:
+                        return error.status_code
+
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    outcomes = list(pool.map(barcode_writer, range(2)))
+
+                assert sorted(outcomes) == [200, 409], outcomes
+
+                print("PASS: Duplicate barcode, rollback, cross-tenant reuse and concurrent conflict")
+
+                print("\n=== PRODUCT EDITING AND ARCHIVAL ===")
+
+                brand_id = attributes["brand_id"]
+
+                catalogue_service.mutate_attribute(
+                    "brands", brand_id, actor, archive=True
+                )
+
+                expect_error(
+                    404,
+                    lambda: product_service.create_product(
+                        ProductCreate(
+                            name=prefix + "-inactive",
+                            brand_id=brand_id,
+                        ),
+                        actor,
+                    ),
+                )
+
+                product_service.update_product(
+                    full.id,
+                    ProductUpdate(selling_price="155.50"),
+                    actor,
+                )
+
+                with scoped(actor) as db:
+                    saved = db.get(Product, full.id)
+                    assert saved.brand_id == brand_id
+                    assert saved.sku == full.sku
+                    assert saved.selling_price == Decimal("155.50")
+
+                product_service.update_product(
+                    full.id,
+                    ProductUpdate(
+                        category_id=None,
+                        barcode=None,
+                        wholesale_price=None,
+                        **{field: None for field in attributes},
+                    ),
+                    actor,
+                )
+
+                with scoped(actor) as db:
+                    saved = db.get(Product, full.id)
+                    assert saved.category_id is None
+                    assert saved.barcode is None
+                    assert saved.wholesale_price is None
+                    assert saved.sku == full.sku
+
+                    for field in attributes:
+                        assert getattr(saved, field) is None
+
+                print("PASS: Archive protection, optional field clearing and SKU preservation")
+
+                print("\n=== REV-003 SERVICE PERFORMANCE ===")
+
+                for label, operation in (
+                    (
+                        "Name-only create",
+                        lambda: product_service.create_product(
+                            ProductCreate(name=prefix + "-perf"),
+                            actor,
+                        ),
+                    ),
+                    (
+                        "Catalogue create",
+                        lambda: catalogue_service.create_attribute(
+                            "brands",
+                            CatalogueCreate(
+                                name=prefix + uuid4().hex
+                            ),
+                            actor,
+                        ),
+                    ),
+                ):
+                    cold, warm = [], []
+                    counts.clear()
+
+                    for index in range(35):
+                        if index < 5:
+                            engine.dispose()
+
+                        started = perf_counter()
+                        operation()
+                        elapsed = (perf_counter() - started) * 1000
+                        (cold if index < 5 else warm).append(elapsed)
+
+                    p95 = sorted(warm)[ceil(.95 * len(warm)) - 1]
+
+                    print(
+                        f"{label}: cold median={median(cold):.2f}ms; "
+                        f"warm p50={median(warm):.2f}ms; "
+                        f"p95={p95:.2f}ms; counts={dict(counts)}"
+                    )
+
+                print("PASS: REV-003 live catalogue integration")
+
             first = create()
             assert first.sku.startswith("SKU-")
             manual = create(prefix + "-manual")
@@ -155,7 +434,7 @@ def main():
             except HTTPException as error:
                 assert error.status_code == 403
             before = counter()
-            broken = payload().model_copy(update={"barcode": None})
+            broken = payload().model_copy(update={"name": None})
             try:
                 product_service.create_product(broken, actor)
                 raise AssertionError("Database constraint failure expected")

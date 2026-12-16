@@ -19,38 +19,78 @@ def _post_movement(db, **values):
     return movement
 
 
-def create_opening_stock(stock, current_user):
-    db = tenant_session(current_user)
+def create_opening_stock(stock, current_user, idempotency_key=None):
+    return post_opening(stock, current_user, idempotency_key)
 
+
+def opening_in_transaction(db, stock, actor, product_id):
+    """Lock before checking history; insert only, never commit."""
+    from sqlalchemy import select
+    from app.models.business import Business
+    from app.services.business_time import business_date
+
+    product = lock_products(db, actor.business_id, [product_id])[product_id]
+    if product.status != "active":
+        raise HTTPException(409, "Product is archived")
+    if db.execute(select(InventoryMovement.id).where(
+        InventoryMovement.business_id == actor.business_id,
+        InventoryMovement.product_id == product_id,
+    ).limit(1)).first() is not None:
+        raise HTTPException(409, "Product already has inventory movements")
+    timezone_name = db.execute(select(Business.timezone).where(
+        Business.id == actor.business_id)).scalar_one()
+    if stock.effective_date != business_date(timezone_name):
+        raise HTTPException(422, "Opening effective date must be today in the business timezone")
+    movement = InventoryMovement(
+        business_id=actor.business_id, product_id=product_id,
+        movement_type="opening", quantity=stock.quantity,
+        opening_unit_cost=stock.opening_unit_cost, effective_date=stock.effective_date,
+        reference=stock.reference, notes=stock.notes, created_by=actor.id,
+    )
+    db.add(movement)
+    db.flush()
+    return movement
+
+
+def post_opening(stock, actor, key, *, product=None):
+    from uuid import UUID
+    from decimal import Decimal
+    from fastapi.encoders import jsonable_encoder
+    from app.services.product_service import authorize_product_mutation, create_product_in_transaction
+    from app.services.posting import claim_operation, opening_fingerprint
+
+    if not isinstance(key, UUID):
+        raise HTTPException(422, "A UUID Idempotency-Key is required")
+    db = tenant_session(actor)
     try:
-        lock_products(db, current_user.business_id, [stock.product_id])
-
-        if stock.quantity <= 0:
-            raise HTTPException(
-                status_code=400,
-                detail="Opening stock quantity must be greater than 0"
-            )
-
-        return _post_movement(
-            db,
-            business_id=current_user.business_id,
-            product_id=stock.product_id,
-            movement_type="opening",
-            quantity=stock.quantity,
-            reference=stock.reference,
-            notes=stock.notes,
-            created_by=current_user.id
-        )
-
-
+        # The shared business lock also serializes against permission/session changes.
+        permissions = ("inventory.opening.post", "products.create") if product is not None else "inventory.opening.post"
+        authorize_product_mutation(db, actor, permissions)
+        fingerprint = opening_fingerprint(product if product is not None else stock)
+        operation = "product_with_opening" if product is not None else "opening_stock"
+        claim, owned = claim_operation(db, actor, operation, key, fingerprint)
+        if not owned:
+            if claim.fingerprint != fingerprint or claim.result is None:
+                raise HTTPException(409, "Operation key already used")
+            return claim.result
+        created = create_product_in_transaction(db, product, actor) if product is not None else None
+        movement = opening_in_transaction(db, stock, actor, created.id if created is not None else stock.product_id)
+        # Persist exact decimal strings and the original snapshot for stable replays.
+        def encode(value):
+            return jsonable_encoder(value, custom_encoder={Decimal: str})
+        result = ({"product": encode(created), "opening_movement_id": str(movement.id)}
+                  if created is not None else encode(movement))
+        claim.opening_movement_id = movement.id
+        claim.result = result
+        db.flush()
+        db.commit()
+        return result
     except IntegrityError:
         db.rollback()
-
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid inventory data"
-        )
-
+        raise HTTPException(409, "Opening stock conflicts with existing data") from None
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -257,6 +297,8 @@ def get_product_movements(product_id, current_user, limit=25, offset=0, include_
                 "reference": movement.reference,
                 "notes": movement.notes,
                 "created_by": movement.created_by,
+                "opening_unit_cost": movement.opening_unit_cost,
+                "effective_date": movement.effective_date,
                 "created_at": movement.created_at
             }
             for movement in movements

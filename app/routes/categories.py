@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, Query
 from typing import Literal
 from uuid import UUID
 
-from app.auth.dependencies import get_current_user, get_tenant_read
+from app.auth.dependencies import get_tenant_read
+from app.auth.permissions import require_permission
 from app.schemas.category import CategoryCreate, CategoryUpdate
 from app.services import category_service
 
@@ -13,11 +14,14 @@ router = APIRouter()
 @router.post("/categories")
 def create_category(
     category: CategoryCreate,
-    current_user=Depends(get_current_user)
+    verified=Depends(
+        require_permission("products.create"),
+        scope="function",
+    )
 ):
     return category_service.create_category(
         category,
-        current_user
+        verified[0]
     )
 
 @router.get("/categories")
@@ -46,21 +50,27 @@ def get_categories(
 def update_category(
     category_id: UUID,
     category: CategoryUpdate,
-    current_user=Depends(get_current_user)
+    verified=Depends(
+        require_permission("products.update"),
+        scope="function",
+    )
 ):
     return category_service.update_category(
         category_id,
         category,
-        current_user
+        verified[0]
     )
 
 
 @router.patch("/categories/{category_id}/archive")
 def archive_category(
     category_id: UUID,
-    current_user=Depends(get_current_user)
+    verified=Depends(
+        require_permission("products.update"),
+        scope="function",
+    )
 ):
     return category_service.archive_category(
         category_id,
-        current_user
+        verified[0]
     )

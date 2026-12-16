@@ -143,18 +143,19 @@ class TenantQueryTests(unittest.TestCase):
             self.assertEqual(len(product_service.get_products_for_business(SimpleNamespace(business_id=self.b))), 1)
 
     def test_direct_id_and_related_category_are_denied(self):
+        from app.schemas.product import ProductCreate
         with patch.object(product_service, "tenant_session", lambda actor: Session(self.engine)):
             with self.assertRaises(HTTPException) as denied:
                 product_service.archive_product(self.product_b, self.actor)
             self.assertEqual(denied.exception.status_code, 404)
             with self.assertRaises(HTTPException) as denied:
                 product_service.create_product(
-                    type("Input", (), {
+                    ProductCreate(**{
                         "category_id": self.category_b, "name": "X", "sku": "X",
                         "barcode": "X", "cost_price": Decimal("1"),
                         "selling_price": Decimal("2"), "tax_rate": Decimal("0"),
                         "low_stock_threshold": 0,
-                    })(), self.actor,
+                    }), self.actor,
                 )
             self.assertEqual(denied.exception.status_code, 404)
         with patch.object(category_service, "tenant_session", lambda actor: Session(self.engine)):

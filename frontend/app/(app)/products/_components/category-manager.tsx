@@ -8,6 +8,7 @@ import { CatalogPager } from "@/components/ui/catalog-pager"
 import { SortableHeading } from "@/components/ui/sortable-heading"
 import { LoadingState } from "@/components/ui/skeleton"
 import { Feedback } from "@/components/ui/feedback"
+import { ArchiveConfirmation } from "@/components/ui/archive-confirmation"
 import {
   DEFAULT_PAGE_SIZE,
   clampPage,
@@ -25,20 +26,25 @@ import { Input } from "@/components/ui/input"
 import type { Category } from "@/app/(app)/products/_lib/product-types"
 
 type CategoryManagerProps = {
+  canCreate: boolean
+  canUpdate: boolean
   savingId: string | null
   creating: boolean
-  onCreate: (name: string) => Promise<void>
-  onUpdate: (category: Category, name: string) => Promise<void>
-  onArchive: (category: Category) => Promise<void>
+  onCreate: (name: string) => Promise<boolean>
+  onUpdate: (category: Category, name: string) => Promise<boolean>
+  onArchive: (category: Category) => Promise<boolean>
 }
 
 export function CategoryManager({
+  canCreate,
+  canUpdate,
   savingId,
   creating,
   onCreate,
   onUpdate,
   onArchive,
 }: CategoryManagerProps) {
+  const [archiveTarget, setArchiveTarget] = useState<Category | null>(null)
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
@@ -109,45 +115,42 @@ export function CategoryManager({
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!newName.trim()) {
+    if (!canCreate || creating || savingId || !newName.trim()) {
       return
     }
 
-    await onCreate(newName)
-    setNewName("")
+    if (await onCreate(newName)) setNewName("")
   }
 
   async function handleUpdate(category: Category) {
-    if (!editingName.trim()) {
+    if (!canUpdate || creating || savingId || !editingName.trim()) {
       return
     }
 
-    await onUpdate(category, editingName)
+    if (!(await onUpdate(category, editingName))) return
     setEditingId(null)
     setEditingName("")
   }
 
   async function confirmArchive(category: Category) {
-    const confirmed = window.confirm(`Archive ${category.name}?`)
-
-    if (confirmed) {
-      await onArchive(category)
-    }
+    if (!canUpdate || creating || savingId) return
+    setArchiveTarget(null)
+    await onArchive(category)
   }
 
   return (
     <div className="space-y-4">
-      <form className="flex gap-2" onSubmit={handleCreate}>
+      {canCreate && <form className="flex gap-2" onSubmit={handleCreate}>
         <Input
           value={newName}
           placeholder="New category name"
           onChange={(event) => setNewName(event.target.value)}
         />
-        <Button type="submit" disabled={creating || !newName.trim()}>
+        <Button type="submit" disabled={creating || Boolean(savingId) || !newName.trim()}>
           {creating ? <Loader2 className="animate-spin" /> : <Plus />}
           Add
         </Button>
-      </form>
+      </form>}
 
       <Input
         aria-label="Search categories"
@@ -221,7 +224,7 @@ export function CategoryManager({
                 return (
                   <tr key={category.id} className="bg-card">
                     <td className="px-4 py-3">
-                      {isEditing ? (
+                      {isEditing && canUpdate ? (
                         <Input
                           value={editingName}
                           onChange={(event) =>
@@ -239,14 +242,15 @@ export function CategoryManager({
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
-                        {isEditing ? (
+                        {canUpdate && (
+                        isEditing ? (
                           <>
                             <Button
                               type="button"
                               size="icon-sm"
                               variant="outline"
                               aria-label={`Save ${category.name}`}
-                              disabled={isSaving}
+                              disabled={creating || Boolean(savingId)}
                               onClick={() => handleUpdate(category)}
                             >
                               {isSaving ? (
@@ -275,6 +279,7 @@ export function CategoryManager({
                               size="icon-sm"
                               variant="outline"
                               aria-label={`Edit ${category.name}`}
+                              disabled={creating || Boolean(savingId)}
                               onClick={() => {
                                 setEditingId(category.id)
                                 setEditingName(category.name)
@@ -288,9 +293,9 @@ export function CategoryManager({
                               variant="destructive"
                               aria-label={`Archive ${category.name}`}
                               disabled={
-                                category.status === "archived" || isSaving
+                                category.status === "archived" || creating || Boolean(savingId)
                               }
-                              onClick={() => confirmArchive(category)}
+                              onClick={() => setArchiveTarget(category)}
                             >
                               {isSaving ? (
                                 <Loader2 className="animate-spin" />
@@ -299,6 +304,7 @@ export function CategoryManager({
                               )}
                             </Button>
                           </>
+                        )
                         )}
                       </div>
                     </td>
@@ -320,6 +326,16 @@ export function CategoryManager({
           onPageSize={handlePageSize}
         />
       ) : null}
+
+      {archiveTarget && (
+        <ArchiveConfirmation
+          name={archiveTarget.name}
+          resource="category"
+          disabled={!canUpdate || creating || Boolean(savingId)}
+          onCancel={() => setArchiveTarget(null)}
+          onConfirm={() => void confirmArchive(archiveTarget)}
+        />
+      )}
     </div>
   )
 }

@@ -39,7 +39,7 @@ class HistoryPaginationTests(TestCase):
                 for i in range(size):
                     key = self.product if tenant == self.a and i == 0 else uuid4()
                     db.add(Product(id=key, business_id=tenant, category_id=uuid4(), name="Same", sku=f"sku-{i:03}", barcode=str(key), cost_price=2, selling_price=3, tax_rate=0, low_stock_threshold=2))
-                    db.add(InventoryMovement(business_id=tenant, product_id=self.product if tenant == self.a else key, movement_type="opening", quantity=1, reference=f"ref-{i:03}", created_by=uuid4(), created_at=now))
+                    db.add(InventoryMovement(business_id=tenant, product_id=self.product if tenant == self.a else key, movement_type=("opening" if tenant != self.a or i == 0 else "received"), quantity=1, reference=f"ref-{i:03}", created_by=uuid4(), created_at=now))
                     order = uuid4()
                     db.add(Order(id=order, business_id=tenant, customer_id=self.customer if tenant == self.a else None, subtotal=3, total_amount=3, created_by=uuid4(), created_at=now))
                     db.add(Return(business_id=tenant, order_id=order, reason=f"reason-{i:03}", restock=False, total_refund_amount=1, created_by=uuid4(), created_at=now))

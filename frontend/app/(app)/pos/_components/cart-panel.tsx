@@ -1,20 +1,21 @@
 "use client"
 
+import { NativeSelect } from "@/components/ui/native-select"
+
+import { PartyPicker } from "@/components/ui/party-picker"
 import { Minus, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import type {
   CartItem,
-  Customer,
   PaymentMethod,
 } from "@/app/(app)/pos/_lib/pos-types"
 
 type CartPanelProps = {
   cartItems: CartItem[]
-  customers: Customer[]
   selectedCustomerId: string
   discountAmount: string
   paymentMethod: PaymentMethod
@@ -35,7 +36,6 @@ type CartPanelProps = {
 
 export function CartPanel({
   cartItems,
-  customers,
   selectedCustomerId,
   discountAmount,
   paymentMethod,
@@ -53,6 +53,7 @@ export function CartPanel({
   onRemove,
   onCheckout,
 }: CartPanelProps) {
+  const toMoney = useMoneyFormatter()
   return (
     <div className="space-y-4">
       <div className="space-y-2">
@@ -116,19 +117,7 @@ export function CartPanel({
       <div className="space-y-3 border-t pt-4">
         <div className="space-y-2">
           <Label htmlFor="customer">Customer</Label>
-          <select
-            id="customer"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            value={selectedCustomerId}
-            onChange={(event) => onCustomerChange(event.target.value)}
-          >
-            <option value="">Walk-in customer</option>
-            {customers.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-              </option>
-            ))}
-          </select>
+          <PartyPicker kind="customers" id="customer" value={selectedCustomerId} onChange={onCustomerChange} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="discount">Discount amount</Label>
@@ -144,9 +133,8 @@ export function CartPanel({
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
           <div className="space-y-2">
             <Label htmlFor="payment-method">Payment method</Label>
-            <select
+            <NativeSelect
               id="payment-method"
-              className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
               value={paymentMethod}
               onChange={(event) =>
                 onPaymentMethodChange(event.target.value as PaymentMethod)
@@ -155,7 +143,7 @@ export function CartPanel({
               <option value="cash">Cash</option>
               <option value="card">Card</option>
               <option value="other">Other</option>
-            </select>
+            </NativeSelect>
           </div>
           <div className="space-y-2">
             <Label htmlFor="payment-reference">Payment reference</Label>

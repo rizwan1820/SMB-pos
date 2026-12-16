@@ -1,5 +1,10 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+import { CatalogPager } from "@/components/ui/catalog-pager"
+import { DEFAULT_PAGE_SIZE, clampPage, type PageSize, type SortOrder } from "@/lib/pagination"
+import type { CustomerSortField } from "@/app/(app)/customers/_lib/customer-api"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { FormEvent, useEffect, useState } from "react"
 import { UserPlus } from "lucide-react"
@@ -20,7 +25,7 @@ import {
   archiveCustomer,
   createCustomer,
   customerToForm,
-  getCustomers,
+  getCustomersPage,
   updateCustomer,
 } from "@/app/(app)/customers/_lib/customer-api"
 import {
@@ -32,6 +37,21 @@ import {
 export default function CustomersPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState("")
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [sortBy, setSortBy] = useState<CustomerSortField>("name")
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc")
+
+  function handleSort(field: CustomerSortField) {
+    setPage(0)
+    setSortOrder(field === sortBy && sortOrder === "asc" ? "desc" : "asc")
+    setSortBy(field)
+  }
+
+  function handlePageSize(size: PageSize) {
+    setPage(0)
+    setPageSize(size)
+  }
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [saving, setSaving] = useState(false)
   const [archivingId, setArchivingId] = useState<string | null>(null)
@@ -45,18 +65,33 @@ export default function CustomersPage() {
   const [form, setForm] = useState<CustomerFormState>(emptyCustomerForm)
 
   useEffect(() => {
+    if (search === debouncedSearch) return
     const handle = window.setTimeout(() => {
+      setPage(0)
       setDebouncedSearch(search)
     }, 250)
 
     return () => window.clearTimeout(handle)
-  }, [search])
+  }, [search, debouncedSearch])
 
   const customersQuery = useQuery({
-    queryKey: ["customers", { search: debouncedSearch }],
-    queryFn: () => getCustomers(debouncedSearch),
+    queryKey: ["customers", "paginated", { search: debouncedSearch, page, pageSize, sortBy, sortOrder }],
+    queryFn: ({ signal }) => getCustomersPage({ search: debouncedSearch, page, pageSize, sortBy, sortOrder }, signal),
   })
-  const customers = customersQuery.data ?? []
+  const customers = customersQuery.data?.items ?? []
+  const total = customersQuery.data?.total
+
+  if (
+    total !== undefined &&
+    customersQuery.isSuccess &&
+    !customersQuery.isFetching &&
+    !customersQuery.isPlaceholderData
+  ) {
+    const validPage = clampPage(page, total, pageSize)
+    if (validPage !== page) {
+      setPage(validPage)
+    }
+  }
   const error =
     actionError ??
     (customersQuery.error instanceof Error ? customersQuery.error.message : null)
@@ -160,18 +195,29 @@ export default function CustomersPage() {
           <CustomerSearch search={search} onSearchChange={setSearch} />
 
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
           <CustomerTable
             customers={customers}
             loading={customersQuery.isLoading}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onSort={handleSort}
             archivingId={archivingId}
             onEdit={openEditForm}
             onArchive={setCustomerToArchive}
           />
+          {!customersQuery.isError && (
+            <CatalogPager
+              page={page}
+              total={total ?? 0}
+              pageSize={pageSize}
+              loading={customersQuery.isFetching}
+              onPage={setPage}
+              onPageSize={handlePageSize}
+            />
+          )}
         </CardContent>
       </Card>
 

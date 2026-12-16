@@ -1,7 +1,19 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { CatalogPager } from "@/components/ui/catalog-pager"
+
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { FormEvent, useState } from "react"
+import { FormEvent, useEffect, useState } from "react"
+import { Input } from "@/components/ui/input"
+import {
+  DEFAULT_PAGE_SIZE,
+  clampPage,
+  type PageSize,
+  type SortOrder,
+} from "@/lib/pagination"
+import type { SupplierSortField } from "./_lib/supplier-api"
 import { Truck } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -18,7 +30,7 @@ import { SupplierTable } from "@/app/(app)/suppliers/_components/supplier-table"
 import {
   archiveSupplier,
   createSupplier,
-  getSuppliers,
+  getSuppliersPage,
   supplierToForm,
   updateSupplier,
 } from "@/app/(app)/suppliers/_lib/supplier-api"
@@ -41,11 +53,68 @@ export default function SuppliersPage() {
   )
   const [form, setForm] = useState<SupplierFormState>(emptySupplierForm)
 
+  const [page, setPage] = useState(0)
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [sortBy, setSortBy] = useState<SupplierSortField>("name")
+  const [sortOrder, setSortOrder] = useState<SortOrder>("asc")
+
+  useEffect(() => {
+    const value = search.trim()
+    if (value === debouncedSearch) return
+
+    const handle = window.setTimeout(() => {
+      setPage(0)
+      setDebouncedSearch(value)
+    }, 250)
+
+    return () => window.clearTimeout(handle)
+  }, [search, debouncedSearch])
+
+  function handleSort(field: SupplierSortField) {
+    setPage(0)
+    setSortOrder(
+      field === sortBy && sortOrder === "asc" ? "desc" : "asc"
+    )
+    setSortBy(field)
+  }
+
+  function handlePageSize(size: PageSize) {
+    setPage(0)
+    setPageSize(size)
+  }
+
   const suppliersQuery = useQuery({
-    queryKey: ["suppliers"],
-    queryFn: getSuppliers,
+    queryKey: ["suppliers", "paginated", {
+      search: debouncedSearch,
+      page,
+      pageSize,
+      sortBy,
+      sortOrder,
+    }],
+    queryFn: ({ signal }) => getSuppliersPage({
+      search: debouncedSearch,
+      page,
+      pageSize,
+      sortBy,
+      sortOrder,
+    }, signal),
   })
-  const suppliers = suppliersQuery.data ?? []
+
+  const suppliers = suppliersQuery.data?.items ?? []
+  const total = suppliersQuery.data?.total
+
+  if (
+    total !== undefined &&
+    suppliersQuery.isSuccess &&
+    !suppliersQuery.isFetching &&
+    !suppliersQuery.isPlaceholderData
+  ) {
+    const validPage = clampPage(page, total, pageSize)
+    if (validPage !== page) setPage(validPage)
+  }
+
   const error =
     actionError ??
     (suppliersQuery.error instanceof Error ? suppliersQuery.error.message : null)
@@ -137,18 +206,36 @@ export default function SuppliersPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {error ? (
-            <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              {error}
-            </div>
+            <Feedback>{error}</Feedback>
           ) : null}
 
+          <Input
+            aria-label="Search suppliers"
+            placeholder="Search suppliers by name..."
+            className="max-w-sm"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <SupplierTable
             suppliers={suppliers}
             loading={suppliersQuery.isLoading}
+            sortBy={sortBy}
+            sortOrder={sortOrder}
+            onSort={handleSort}
             archivingId={archivingId}
             onEdit={openEditForm}
             onArchive={setSupplierToArchive}
           />
+          {!suppliersQuery.isError ? (
+            <CatalogPager
+              page={page}
+              pageSize={pageSize}
+              total={total ?? 0}
+              loading={suppliersQuery.isFetching}
+              onPage={setPage}
+              onPageSize={handlePageSize}
+            />
+          ) : null}
         </CardContent>
       </Card>
 

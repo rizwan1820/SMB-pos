@@ -1,6 +1,6 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import LoginPage from "../app/login/page"
 import { isSessionTransitionActive } from "../components/session-cache"
 
@@ -8,6 +8,10 @@ const push = vi.fn()
 const client = { cancelQueries: vi.fn(async () => undefined), clear: vi.fn() }
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }))
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => client }))
+
+beforeEach(() => {
+  vi.stubGlobal("navigator", { locks: { request: async (_: string, work: () => Promise<void>) => work() } })
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()

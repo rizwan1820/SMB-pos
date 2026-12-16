@@ -1,14 +1,20 @@
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.category import Category
+from app.services.pagination import paginate_query
+from app.services.product_service import authorize_product_mutation
 
 
-def create_category(category, business_id):
-    db = SessionLocal()
+def create_category(category, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.create"
+        )
         new_category = Category(
             name=category.name,
             business_id=business_id
@@ -31,26 +37,68 @@ def create_category(category, business_id):
     finally:
         db.close()
 
-def get_categories_for_business(business_id):
-    db = SessionLocal()
-
+def get_categories_for_business(
+    current_user, *, include_total=False,
+    limit=25, offset=0, search="",
+    sort_by="name", sort_order="asc",
+):
+    db = tenant_session(current_user)
     try:
-        categories = (
-            db.query(Category)
-            .filter(Category.business_id == business_id)
-            .all()
+        return get_categories_in_transaction(
+            db, current_user,
+            include_total=include_total,
+            limit=limit, offset=offset, search=search,
+            sort_by=sort_by, sort_order=sort_order,
         )
-
-        return categories
-
     finally:
         db.close()
 
 
-def update_category(category_id, category_update, business_id):
-    db = SessionLocal()
+def get_categories_in_transaction(
+    db, current_user, *, include_total=False,
+    limit=25, offset=0, search="",
+    sort_by="name", sort_order="asc",
+):
+    business_id = current_user.business_id
+    query = db.query(Category).filter(
+        Category.business_id == business_id
+    )
+
+    # Preserve the complete legacy category collection.
+    if not include_total:
+        return query.all()
+
+    if search:
+        query = query.filter(
+            Category.name.ilike(f"%{search}%")
+        )
+
+    columns = {
+        "name": Category.name,
+        "status": Category.status,
+    }
+
+    if sort_by not in columns or sort_order not in ("asc", "desc"):
+        raise ValueError("Invalid category sorting")
+
+    column = columns[sort_by]
+    ordering = column.desc() if sort_order == "desc" else column.asc()
+    query = query.order_by(ordering.nullslast(), Category.id)
+
+    return paginate_query(
+        query, limit=limit, offset=offset,
+        include_total=True,
+    )
+
+
+def update_category(category_id, category_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.update"
+        )
         category = (
             db.query(Category)
             .filter(
@@ -85,10 +133,14 @@ def update_category(category_id, category_update, business_id):
         db.close()
 
 
-def archive_category(category_id, business_id):
-    db = SessionLocal()
+def archive_category(category_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
+        authorize_product_mutation(
+            db, current_user, "products.update"
+        )
         category = (
             db.query(Category)
             .filter(

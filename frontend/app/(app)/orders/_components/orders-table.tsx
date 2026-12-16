@@ -1,19 +1,18 @@
 "use client"
 
-import { Loader2 } from "lucide-react"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
-import {
-  formatDateTime,
-  formatMoney,
-  shortOrderId,
-} from "@/app/(app)/orders/_lib/order-api"
+import { formatDateTime, shortOrderId } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderSummary } from "@/app/(app)/orders/_lib/order-types"
 
 type OrdersTableProps = {
   orders: OrderSummary[]
-  customerNameById: Map<string, string>
   selectedOrderId: string | null
   loading: boolean
   onSelectOrder: (order: OrderSummary) => void
@@ -21,15 +20,15 @@ type OrdersTableProps = {
 
 export function OrdersTable({
   orders,
-  customerNameById,
   selectedOrderId,
   loading,
   onSelectOrder,
 }: OrdersTableProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-left text-sm">
+        <Table className="w-full min-w-[760px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Order</th>
@@ -47,10 +46,7 @@ export function OrdersTable({
                   colSpan={6}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading orders...
-                  </span>
+                  <LoadingState label="Loading orders..." />
                 </td>
               </tr>
             ) : orders.length === 0 ? (
@@ -92,7 +88,7 @@ export function OrdersTable({
                   </td>
                   <td className="px-4 py-3">
                     {order.customer_id
-                      ? customerNameById.get(order.customer_id) ?? "Customer"
+                      ? order.customer_name ?? "Customer"
                       : "Walk-in"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
@@ -125,7 +121,7 @@ export function OrdersTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

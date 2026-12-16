@@ -2,7 +2,7 @@
 
 import { CheckCircle2 } from "lucide-react"
 
-import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import type { CheckoutResult } from "@/app/(app)/pos/_lib/pos-types"
 
 type CheckoutSummaryProps = {
@@ -10,6 +10,7 @@ type CheckoutSummaryProps = {
 }
 
 export function CheckoutSummary({ result }: CheckoutSummaryProps) {
+  const toMoney = useMoneyFormatter()
   return (
     <div className="rounded-lg border border-green-600/30 bg-green-600/5 p-4 text-sm">
       <div className="flex items-start gap-3">

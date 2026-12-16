@@ -1,5 +1,13 @@
 "use client"
 
+import { SortableHeading } from "@/components/ui/sortable-heading"
+import type { SortOrder } from "@/lib/pagination"
+import type { SupplierSortField } from "../_lib/supplier-api"
+
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
 import { Archive, Edit, Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -8,6 +16,9 @@ import type { Supplier } from "@/app/(app)/suppliers/_lib/supplier-types"
 type SupplierTableProps = {
   suppliers: Supplier[]
   loading: boolean
+  sortBy: SupplierSortField
+  sortOrder: SortOrder
+  onSort: (field: SupplierSortField) => void
   archivingId: string | null
   onEdit: (supplier: Supplier) => void
   onArchive: (supplier: Supplier) => void
@@ -16,6 +27,9 @@ type SupplierTableProps = {
 export function SupplierTable({
   suppliers,
   loading,
+  sortBy,
+  sortOrder,
+  onSort,
   archivingId,
   onEdit,
   onArchive,
@@ -23,15 +37,45 @@ export function SupplierTable({
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-left text-sm">
+        <Table className="w-full min-w-[860px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Contact Person</th>
-              <th className="px-4 py-3 font-medium">Phone</th>
-              <th className="px-4 py-3 font-medium">Email</th>
+              <SortableHeading
+                active={sortBy === "name"}
+                order={sortOrder}
+                onSort={() => onSort("name")}
+              >
+                Name
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "contact_person"}
+                order={sortOrder}
+                onSort={() => onSort("contact_person")}
+              >
+                Contact Person
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "phone"}
+                order={sortOrder}
+                onSort={() => onSort("phone")}
+              >
+                Phone
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "email"}
+                order={sortOrder}
+                onSort={() => onSort("email")}
+              >
+                Email
+              </SortableHeading>
               <th className="px-4 py-3 font-medium">Notes</th>
-              <th className="px-4 py-3 font-medium">Status</th>
+              <SortableHeading
+                active={sortBy === "status"}
+                order={sortOrder}
+                onSort={() => onSort("status")}
+              >
+                Status
+              </SortableHeading>
               <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>
@@ -42,10 +86,7 @@ export function SupplierTable({
                   colSpan={7}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading suppliers...
-                  </span>
+                  <LoadingState label="Loading suppliers..." />
                 </td>
               </tr>
             ) : suppliers.length === 0 ? (
@@ -54,7 +95,7 @@ export function SupplierTable({
                   colSpan={7}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  No suppliers have been added yet.
+                  No suppliers found.
                 </td>
               </tr>
             ) : (
@@ -108,7 +149,7 @@ export function SupplierTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

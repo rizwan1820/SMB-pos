@@ -47,7 +47,7 @@ class StockReceiptJoinTests(unittest.TestCase):
             db.commit()
         actor = SimpleNamespace(business_id=a)
         try:
-            with patch.object(stock_receipt_service, "SessionLocal", lambda: Session(engine)):
+            with patch.object(stock_receipt_service, "tenant_session", lambda actor: Session(engine)):
                 self.assertEqual(stock_receipt_service.get_stock_receipt(valid_receipt, actor)["created_by_name"],
                                  "A employee")
                 with self.assertRaises(HTTPException) as denied:

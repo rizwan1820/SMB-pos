@@ -1,26 +1,63 @@
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.supplier import Supplier
+from app.services.pagination import paginate_query
 
 
-def get_suppliers_for_business(business_id):
-    db = SessionLocal()
-
+def get_suppliers_for_business(
+    current_user, search="", active_only=False,
+    limit=25, offset=0, include_total=False,
+    sort_by="name", sort_order="asc",
+):
+    db = tenant_session(current_user)
     try:
-        return (
-            db.query(Supplier)
-            .filter(Supplier.business_id == business_id)
-            .all()
+        return get_suppliers_in_transaction(
+            db, current_user,
+            search=search, active_only=active_only,
+            limit=limit, offset=offset,
+            include_total=include_total,
+            sort_by=sort_by, sort_order=sort_order,
         )
-
     finally:
         db.close()
 
 
-def create_supplier(supplier, business_id):
-    db = SessionLocal()
+def get_suppliers_in_transaction(
+    db, current_user, search="", active_only=False,
+    limit=25, offset=0, include_total=False,
+    sort_by="name", sort_order="asc",
+):
+    business_id = current_user.business_id
+    query = db.query(Supplier).filter(Supplier.business_id == business_id)
+    if search:
+        query = query.filter(Supplier.name.ilike(f"%{search}%"))
+    if active_only:
+        query = query.filter(Supplier.status == "active")
+    columns = {
+        "name": Supplier.name,
+        "contact_person": Supplier.contact_person,
+        "phone": Supplier.phone,
+        "email": Supplier.email,
+        "status": Supplier.status,
+    }
+    if sort_by not in columns or sort_order not in ("asc", "desc"):
+        raise ValueError("Invalid supplier sorting")
+
+    column = columns[sort_by]
+    ordering = column.desc() if sort_order == "desc" else column.asc()
+    query = query.order_by(ordering.nullslast(), Supplier.id)
+
+    return paginate_query(
+        query, limit=limit, offset=offset,
+        include_total=include_total,
+    )
+
+
+def create_supplier(supplier, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         new_supplier = Supplier(
@@ -51,8 +88,9 @@ def create_supplier(supplier, business_id):
         db.close()
 
 
-def update_supplier(supplier_id, supplier_update, business_id):
-    db = SessionLocal()
+def update_supplier(supplier_id, supplier_update, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         supplier = (
@@ -92,8 +130,9 @@ def update_supplier(supplier_id, supplier_update, business_id):
         db.close()
 
 
-def archive_supplier(supplier_id, business_id):
-    db = SessionLocal()
+def archive_supplier(supplier_id, current_user):
+    business_id = current_user.business_id
+    db = tenant_session(current_user)
 
     try:
         supplier = (

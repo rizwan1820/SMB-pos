@@ -1,9 +1,14 @@
 "use client"
+
+import { LoadingState } from "@/components/ui/skeleton"
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
 import { assertCurrentSession, currentSessionGeneration, sessionFetch } from "@/components/session-cache"
 
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
-import { Download, Loader2, Printer } from "lucide-react"
+import { Download, Printer } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -70,21 +75,7 @@ function apiUrl(endpoint: string) {
   return `${baseUrl}${endpoint}`
 }
 
-function formatMoney(value: string | number, currency: string) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-    }).format(0)
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(amount)
-}
+import { formatMoney } from "@/lib/currency"
 
 function formatDate(value: string) {
   const date = new Date(value)
@@ -153,10 +144,7 @@ export default function InvoicePage() {
   if (loading) {
     return (
       <main className="flex min-h-[420px] items-center justify-center">
-        <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Loading invoice...
-        </span>
+        <LoadingState label="Loading invoice..." />
       </main>
     )
   }
@@ -165,9 +153,7 @@ export default function InvoicePage() {
     return (
       <main className="space-y-5">
         <h1 className="text-2xl font-semibold tracking-normal">Invoice</h1>
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       </main>
     )
   }
@@ -178,7 +164,7 @@ export default function InvoicePage() {
 
   const businessDisplayName =
     invoice.business.invoice_business_name || invoice.business.name
-  const currency = invoice.business.currency || "USD"
+  const currency = invoice.business.currency || ""
   const taxLabel = invoice.business.tax_label || "Tax"
 
   async function downloadPdf() {
@@ -355,7 +341,7 @@ export default function InvoicePage() {
 
           <section className="overflow-hidden rounded-lg border">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left text-sm">
+              <Table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Item</th>
@@ -398,7 +384,7 @@ export default function InvoicePage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           </section>
 

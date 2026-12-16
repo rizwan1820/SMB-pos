@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Numeric, String, Text, func
+from sqlalchemy import DateTime, Integer, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -46,8 +46,15 @@ class Business(Base):
     currency: Mapped[str] = mapped_column(
         String(3),
         nullable=False,
-        default="USD",
-        server_default="USD",
+        default="PKR",
+        server_default="PKR",
+    )
+
+    timezone: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+        default="Asia/Karachi",
+        server_default="Asia/Karachi",
     )
 
     default_tax_rate: Mapped[Decimal] = mapped_column(
@@ -86,6 +93,8 @@ class Business(Base):
         nullable=False,
         default="active"
     )
+
+    seat_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

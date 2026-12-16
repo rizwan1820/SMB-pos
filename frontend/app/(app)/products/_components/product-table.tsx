@@ -1,9 +1,17 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+import { SortableHeading } from "@/components/ui/sortable-heading"
+import type { SortOrder } from "@/lib/pagination"
+import type { ProductSortField } from "@/app/(app)/products/_lib/product-api"
+
 import { Archive, Edit, Loader2 } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { formatCurrency } from "@/app/(app)/products/_lib/product-api"
+
 import { Product } from "@/app/(app)/products/_lib/product-types"
 import {
   AlertDialog,
@@ -17,38 +25,45 @@ import {
 } from "@/components/ui/alert-dialog"
 
 type ProductTableProps = {
+  sortBy: ProductSortField
+  sortOrder: SortOrder
+  onSort: (field: ProductSortField) => void
   products: Product[]
   categoryNameById: Map<string, string>
   loading: boolean
   archivingId: string | null
+  canEdit?: boolean
   onEdit: (product: Product) => void
   onArchive: (product: Product) => void
 }
 
 export function ProductTable({
+  sortBy,
+  sortOrder,
+  onSort,
   products,
   categoryNameById,
   loading,
   archivingId,
+  canEdit = false,
   onEdit,
   onArchive,
 }: ProductTableProps) {
+  const formatCurrency = useMoneyFormatter()
   const [productToArchive, setProductToArchive] = useState<Product | null>(null)
   return (
     <>
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <Table className="w-full min-w-[820px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">SKU</th>
+              <SortableHeading active={sortBy === "name"} order={sortOrder} onSort={() => onSort("name")}>Name</SortableHeading>
+              <SortableHeading active={sortBy === "sku"} order={sortOrder} onSort={() => onSort("sku")}>SKU</SortableHeading>
               <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 text-right font-medium">Cost Price</th>
-              <th className="px-4 py-3 text-right font-medium">
-                Selling Price
-              </th>
-              <th className="px-4 py-3 font-medium">Status</th>
+              <SortableHeading active={sortBy === "cost_price"} order={sortOrder} onSort={() => onSort("cost_price")} numeric>Cost Price</SortableHeading>
+              <SortableHeading active={sortBy === "selling_price"} order={sortOrder} onSort={() => onSort("selling_price")} numeric>Selling Price</SortableHeading>
+              <SortableHeading active={sortBy === "status"} order={sortOrder} onSort={() => onSort("status")}>Status</SortableHeading>
               <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>
@@ -59,10 +74,7 @@ export function ProductTable({
                   colSpan={7}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading products...
-                  </span>
+                  <LoadingState label="Loading products..." />
                 </td>
               </tr>
             ) : products.length === 0 ? (
@@ -82,7 +94,7 @@ export function ProductTable({
                     {product.sku}
                   </td>
                   <td className="px-4 py-3">
-                    {categoryNameById.get(product.category_id) ?? "-"}
+                    {product.category_id ? categoryNameById.get(product.category_id) ?? "-" : "-"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatCurrency(product.cost_price)}
@@ -97,15 +109,15 @@ export function ProductTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      <Button
+                      {canEdit && (<Button
                         size="icon-sm"
                         variant="outline"
                         aria-label={`Edit ${product.name}`}
                         onClick={() => onEdit(product)}
                       >
                         <Edit aria-hidden="true" />
-                      </Button>
-                      <Button
+                      </Button>)}
+                      {canEdit && (<Button
                         size="icon-sm"
                         variant="destructive"
                         aria-label={`Archive ${product.name}`}
@@ -120,18 +132,18 @@ export function ProductTable({
                         ) : (
                           <Archive aria-hidden="true" />
                         )}
-                      </Button>
+                      </Button>)}
                     </div>
                   </td>
                 </tr>
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
     <AlertDialog
-  open={productToArchive !== null}
+  open={canEdit && productToArchive !== null}
   onOpenChange={(open) => {
     if (!open) {
       setProductToArchive(null)
@@ -161,7 +173,7 @@ export function ProductTable({
         onClick={() => {
           if (!productToArchive) return
 
-          onArchive(productToArchive)
+          canEdit && onArchive(productToArchive)
           setProductToArchive(null)
         }}
       >

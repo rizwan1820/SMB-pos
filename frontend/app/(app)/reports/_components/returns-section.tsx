@@ -1,11 +1,9 @@
 "use client"
 
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import { RotateCcw, WalletCards } from "lucide-react"
 
-import {
-  formatDate,
-  formatMoney,
-} from "@/app/(app)/reports/_lib/report-api"
+import { formatDate } from "@/app/(app)/reports/_lib/report-api"
 import type { ReturnsReport } from "@/app/(app)/reports/_lib/report-types"
 import { KpiGrid } from "@/app/(app)/reports/_components/kpi-grid"
 import { ReportTable } from "@/app/(app)/reports/_components/report-table"
@@ -15,6 +13,7 @@ type ReturnsSectionProps = {
 }
 
 export function ReturnsSection({ report }: ReturnsSectionProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="grid gap-4">
       <KpiGrid

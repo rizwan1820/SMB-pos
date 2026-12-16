@@ -10,6 +10,8 @@ from app.database.base import Base
 class ProductSupplier(Base):
     __tablename__ = "product_suppliers"
 
+    business_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
     product_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("products.id"),

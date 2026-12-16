@@ -4,7 +4,7 @@ import { Search } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { toMoney } from "@/app/(app)/pos/_lib/pos-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
 import type { Product } from "@/app/(app)/pos/_lib/pos-types"
 
 type ProductPickerProps = {
@@ -22,18 +22,7 @@ export function ProductPicker({
   onSearchChange,
   onAddProduct,
 }: ProductPickerProps) {
-  const filteredProducts = products.filter((product) => {
-    const query = search.trim().toLowerCase()
-
-    if (!query) {
-      return true
-    }
-
-    return (
-      product.name.toLowerCase().includes(query) ||
-      product.sku.toLowerCase().includes(query)
-    )
-  })
+  const toMoney = useMoneyFormatter()
 
   return (
     <div className="space-y-4">
@@ -55,12 +44,12 @@ export function ProductPicker({
           [1, 2, 3, 4, 5, 6].map((item) => (
             <div key={item} className="h-24 animate-pulse rounded-lg bg-muted" />
           ))
-        ) : filteredProducts.length === 0 ? (
+        ) : products.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground sm:col-span-2 xl:col-span-3">
             No products match your search.
           </div>
         ) : (
-          filteredProducts.map((product) => (
+          products.map((product) => (
             <Button
               key={product.id}
               type="button"

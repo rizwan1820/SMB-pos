@@ -1,12 +1,20 @@
 "use client"
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { ReactNode, useEffect, useState } from "react"
+import { createContext, ReactNode, useContext, useEffect, useState } from "react"
 
-export function QueryProvider({ children }: { children: ReactNode }) {
+import type { DashboardReport } from "@/app/(app)/reports/_lib/report-types"
+
+const DashboardAccess = createContext({ denied: false, deny: () => {} })
+export function useDashboardAccess() { return useContext(DashboardAccess) }
+
+export function QueryProvider({ children, initialDashboard, dashboardAllowed }: {
+  children: ReactNode; initialDashboard?: DashboardReport | null; dashboardAllowed?: boolean
+}) {
+  const [denied, setDenied] = useState(dashboardAllowed === false)
   const [queryClient] = useState(
-    () =>
-      new QueryClient({
+    () => {
+      const client = new QueryClient({
         defaultOptions: {
           queries: {
             staleTime: 60_000,
@@ -16,13 +24,28 @@ export function QueryProvider({ children }: { children: ReactNode }) {
           },
         },
       })
+      if (dashboardAllowed === true && initialDashboard) client.setQueryData(["dashboard", "today"], initialDashboard)
+      return client
+    }
   )
+
+  useEffect(() => {
+    if (denied) {
+      void queryClient.cancelQueries({ queryKey: ["dashboard"] }).then(() => {
+        queryClient.removeQueries({ queryKey: ["dashboard"] })
+      })
+    }
+  }, [denied, queryClient])
 
   useEffect(() => () => {
     void queryClient.cancelQueries().then(() => queryClient.clear())
   }, [queryClient])
 
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <DashboardAccess.Provider value={{ denied, deny: () => setDenied(true) }}>
+        {children}
+      </DashboardAccess.Provider>
+    </QueryClientProvider>
   )
 }

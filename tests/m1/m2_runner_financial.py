@@ -1,6 +1,7 @@
 """Exercise real posting only on the isolated, pre-migrated disposable PostgreSQL runner."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 import os
 from threading import Barrier
@@ -60,7 +61,9 @@ def main():
                            cost_price=1, selling_price=2, tax_rate=0))
             db.flush()
             db.add(InventoryMovement(business_id=business, product_id=product, created_by=profile,
-                                     quantity=stock, movement_type="opening"))
+                                     quantity=stock, movement_type="opening",
+                                     opening_unit_cost=Decimal("1.00"),
+                                     effective_date=datetime.now(ZoneInfo("Asia/Karachi")).date()))
             db.commit()
         return product
 

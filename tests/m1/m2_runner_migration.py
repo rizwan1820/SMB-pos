@@ -126,9 +126,29 @@ def main():
                         JOIN permissions p ON p.id=rp.permission_id WHERE p.name='pos.checkout'""").fetchall()
                     if grants != [(True,)]:
                         raise RunnerGuardError("Initial checkout permission scope mismatch")
-        subprocess.run([sys.executable, "-m", "tests.m1.m2_runner_financial"], cwd=m0.ROOT,
-                       env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"}, check=True, timeout=300)
     verify_performance_indexes()
+
+    if mode == "populated":
+        from tests.m1.rev003_runner_migration import HEAD as CURRENT_HEAD
+
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", CURRENT_HEAD],
+            cwd=m0.ROOT,
+            env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"},
+            check=True,
+            timeout=300,
+        )
+
+        if m0.revision("m0_upgrade") != CURRENT_HEAD:
+            raise RunnerGuardError("Current financial service schema mismatch")
+
+        subprocess.run(
+            [sys.executable, "-m", "tests.m1.m2_runner_financial"],
+            cwd=m0.ROOT,
+            env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"},
+            check=True,
+            timeout=300,
+        )
     print(f"PASS M2 {mode} migration")
 
 

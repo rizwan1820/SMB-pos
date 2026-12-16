@@ -17,6 +17,8 @@ from tests.foundation.m0_runner_recovery import (
     revision,
 )
 
+from tests.m1 import m1_2_runner_enforcement as rls
+
 HEAD = "1b2c3d4e5f60"
 DATABASE = "m0_upgrade"
 
@@ -28,12 +30,11 @@ def require(condition, message):
 
 def main():
     require_runner()
-    verify_service()
-    provision()
+    rls.build_schema(populated=False)
 
     require(
-        revision(DATABASE) is None,
-        "Fresh installation target is not empty",
+        revision(DATABASE) == rls.HEAD,
+        "Restricted runtime foundation revision mismatch",
     )
 
     env = os.environ.copy()

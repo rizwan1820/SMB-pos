@@ -287,18 +287,32 @@ def authenticated_me_checks(database: str) -> None:
 def main() -> None:
     populated = os.getenv("M1_3_POPULATED") == "1"
     rls.build_schema(populated)
-    rls.seed(populated)
+    rls.seed(populated, canonical_invoice_numbers=True)
     admin.migrate()
     admin.seed_owners("m0_upgrade")
     migrate()
     admin.runtime_checks("m0_upgrade")
     runtime_checks("m0_upgrade")
+    if populated:
+        restore_and_check()
+
+    from tests.m1.rev003_runner_migration import HEAD as CURRENT_HEAD
+
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", CURRENT_HEAD],
+        cwd=m0.ROOT,
+        env={**os.environ, "M0_RUNNER_DATABASE": "m0_upgrade"},
+        check=True,
+        timeout=300,
+    )
+
+    if m0.revision("m0_upgrade") != CURRENT_HEAD:
+        raise RunnerGuardError("Current invitation service schema mismatch")
+
     service_checks("m0_upgrade")
     authenticated_me_checks("m0_upgrade")
     admin.service_checks("m0_upgrade")
     os.environ.pop("DATABASE_URL", None)
-    if populated:
-        restore_and_check()
     print(f"PASS M1.3 invitations: {'populated upgrade and restore' if populated else 'fresh installation'}", flush=True)
 
 

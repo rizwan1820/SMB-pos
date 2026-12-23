@@ -133,7 +133,7 @@ def login(user: UserLogin, response: Response):
     }
 
 @router.get("/workspace/bootstrap")
-def bootstrap_dashboard(response: Response, token: str = Depends(get_session_token)):
+def bootstrap_dashboard(response: Response, token: str = Depends(get_session_token), include_permissions: bool = False):
     response.headers["Cache-Control"] = "private, no-store"
     with authenticated_read(token) as (actor, db):
         dashboard = None
@@ -143,13 +143,24 @@ def bootstrap_dashboard(response: Response, token: str = Depends(get_session_tok
                 dashboard = report_service.dashboard_in_transaction(db, ReportRange.today, None, None, actor)
             except DashboardPermissionDenied:
                 pass  # Dashboard denial must not deny the verified workspace.
-        return {"actor": user_service.current_user_response(actor), "dashboard": dashboard,
-                "dashboard_allowed": dashboard is not None}
+        result = {"actor": user_service.current_user_response(actor), "dashboard": dashboard,
+                  "dashboard_allowed": dashboard is not None}
+        if include_permissions:
+            result["permissions"] = [] if actor.is_platform_admin else sorted(
+                role_grants(db, actor.business_id, actor.role_id) & ADMIN_PERMISSIONS
+            )
+        return result
 
 
 @router.get("/me")
-def get_me(current_user = Depends(get_authenticated_actor)):
-    return user_service.current_user_response(current_user)
+def get_me(token: str = Depends(get_session_token), include_permissions: bool = False):
+    with authenticated_read(token) as (actor, db):
+        result = user_service.current_user_response(actor)
+        if include_permissions:
+            result["permissions"] = [] if actor.is_platform_admin else sorted(
+                role_grants(db, actor.business_id, actor.role_id) & ADMIN_PERMISSIONS
+            )
+        return result
 
 
 @router.get("/me/permissions")

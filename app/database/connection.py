@@ -31,9 +31,14 @@ if database_url.drivername in {"postgres", "postgresql", "postgresql+psycopg2"}:
 engine = create_engine(
     database_url,
     connect_args={
-        "sslmode": "disable" if LOCAL_BENCHMARK else "require"
+        "sslmode": "disable" if LOCAL_BENCHMARK else "require",
+        "connect_timeout": 8,
     },
     pool_pre_ping=True,
+    pool_recycle=300,
+    pool_timeout=10,
+    hide_parameters=True,
+    echo=False,
 )
 
 

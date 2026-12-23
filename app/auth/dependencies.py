@@ -1,4 +1,6 @@
 from contextlib import closing, contextmanager
+import logging
+from app.auth.failure_policy import classify_auth_failure
 from uuid import UUID
 
 from fastapi import Cookie, Depends, HTTPException, Request
@@ -32,38 +34,41 @@ def get_optional_session_token(
     return access_token
 
 
+logger = logging.getLogger(__name__)
+
+
 @contextmanager
 def authenticated_read(token: str):
-    if is_revoked(token):
-        raise HTTPException(status_code=401, detail="Session revoked")
-
+    db = None
+    stage = "revocation_check"
     try:
-        with closing(new_auth_client().auth) as auth:
-            response = auth.get_user(token)
+        # This handler ends before yield: caller failures are never converted
+        # into authentication errors. Session close retains existing ownership.
+        try:
+            if is_revoked(token):
+                raise HTTPException(status_code=401, detail="Session revoked")
+            stage = "auth_provider"
+            with closing(new_auth_client().auth) as auth:
+                response = auth.get_user(token)
+            if not response.user:
+                raise RuntimeError("Incomplete verified provider response")
+            user_id = response.user.id
+            stage = "database_session"
+            db = SessionLocal()
+            stage = "actor_verification"
+            bind_verified_actor(db, UUID(str(user_id)))
+            actor = resolve_actor(db, user_id, session_id=verified_session_id(token))
+        except HTTPException:
+            raise
+        except Exception as error:
+            status, detail = classify_auth_failure(error)
+            logger.warning("authentication_failure stage=%s status=%s", stage, status)
+            raise HTTPException(status_code=status, detail=detail) from None
 
-    except Exception:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid or expired authentication"
-        )
-
-    if not response.user:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid authentication"
-        )
-
-    user_id = response.user.id
-
-    db = SessionLocal()
-
-    try:
-        bind_verified_actor(db, UUID(str(user_id)))
-        actor = resolve_actor(db, user_id, session_id=verified_session_id(token))
         yield actor, db
-
     finally:
-        db.close()
+        if db is not None:
+            db.close()
 
 
 def get_authenticated_actor(token: str = Depends(get_session_token)):

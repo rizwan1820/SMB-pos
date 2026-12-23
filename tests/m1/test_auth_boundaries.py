@@ -65,14 +65,14 @@ class AuthBoundaryTests(unittest.TestCase):
             resolve.assert_called_once_with(db, identity, session_id=session_id)
             db.close.assert_called_once()
 
-    def test_provider_failure_denies_identity_without_database_actor_lookup(self):
+    def test_unexpected_provider_failure_denies_identity_without_database_actor_lookup(self):
         with patch.object(dependencies, "is_revoked", return_value=False), \
              patch.object(dependencies, "new_auth_client") as provider, \
              patch.object(dependencies, "SessionLocal") as database:
             provider.return_value.auth.get_user.side_effect = RuntimeError("synthetic provider failure")
             with self.assertRaises(HTTPException) as raised:
                 dependencies.get_authenticated_actor("invalid-or-expired-token")
-            self.assertEqual(raised.exception.status_code, 401)
+            self.assertEqual(raised.exception.status_code, 500)
             database.assert_not_called()
 
     def test_provider_logout_failure_does_not_record_or_claim_revocation(self):

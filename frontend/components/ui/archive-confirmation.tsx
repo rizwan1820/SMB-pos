@@ -16,12 +16,14 @@ export function ArchiveConfirmation({
   name,
   resource,
   disabled = false,
+  associationLabel = "product",
   onCancel,
   onConfirm,
 }: {
   name: string
   resource: string
   disabled?: boolean
+  associationLabel?: "product" | "supplier"
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -42,7 +44,7 @@ export function ArchiveConfirmation({
           </AlertDialogTitle>
           <AlertDialogDescription className="break-words">
             Are you sure you want to archive <strong>{name}</strong>?
-            Existing product associations will be retained.
+            Existing {associationLabel} associations will be retained.
             This record will no longer be available for new assignments.
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -5,10 +5,10 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
 import type { Supplier } from "@/app/(app)/suppliers/_lib/supplier-types"
 
 type ArchiveSupplierDialogProps = {
-  supplier: Supplier; archiving: boolean; onCancel: () => void; onConfirm: () => void
+  supplier: Supplier; archiving: boolean; disabled?: boolean; onCancel: () => void; onConfirm: () => void
 }
 
-export function ArchiveSupplierDialog({ supplier, archiving, onCancel, onConfirm }: ArchiveSupplierDialogProps) {
+export function ArchiveSupplierDialog({ supplier, archiving, disabled = false, onCancel, onConfirm }: ArchiveSupplierDialogProps) {
   return <AlertDialog open onOpenChange={open => { if (!open && !archiving) onCancel() }}>
     <AlertDialogContent>
       <AlertDialogHeader>
@@ -19,7 +19,7 @@ export function ArchiveSupplierDialog({ supplier, archiving, onCancel, onConfirm
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel disabled={archiving}>Cancel</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" loading={archiving} loadingText="Archiving..." onClick={onConfirm}>Archive</AlertDialogAction>
+        <AlertDialogAction variant="destructive" disabled={disabled || archiving} loading={archiving} loadingText="Archiving..." onClick={onConfirm}>Archive</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>

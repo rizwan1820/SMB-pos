@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, Query
 from app.auth.dependencies import get_current_user, get_tenant_read
 from app.auth.permissions import require_permission
 from app.schemas.product import ProductCreate, ProductUpdate
+from app.schemas.supplier import SupplierListItem
 from app.services import product_service
 
 
@@ -107,12 +108,18 @@ def assign_supplier_to_product(
     )
 
 
-@router.get("/products/{product_id}/suppliers")
+@router.get(
+    "/products/{product_id}/suppliers",
+    response_model=list[SupplierListItem],
+)
 def get_product_suppliers(
     product_id: UUID,
-    current_user=Depends(get_current_user)
+    verified=Depends(get_tenant_read)
 ):
-    return product_service.get_suppliers_for_product(
+    current_user, db = verified
+
+    return product_service.get_suppliers_for_product_in_transaction(
+        db,
         product_id,
         current_user
     )

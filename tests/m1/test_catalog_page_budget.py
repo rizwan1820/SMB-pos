@@ -1,3 +1,4 @@
+from tests.m1.sqlite_supplier_codes import install_supplier_codes
 from datetime import date
 from collections import Counter
 from decimal import Decimal
@@ -26,6 +27,7 @@ from app.services import inventory_service, product_service, report_service, sto
 class CatalogBudgetTests(TestCase):
     def test_page_totals_exact_barcode_and_tenant_boundary(self):
         engine = create_engine("sqlite://")
+        self.addCleanup(install_supplier_codes(engine))
         self.addCleanup(engine.dispose)
         Base.metadata.create_all(engine)
         a, b, employee = uuid4(), uuid4(), uuid4()
@@ -64,6 +66,7 @@ class CatalogBudgetTests(TestCase):
 
     def test_receipt_reads_do_not_grow_with_line_count(self):
         engine = create_engine("sqlite://")
+        self.addCleanup(install_supplier_codes(engine))
         self.addCleanup(engine.dispose)
         Base.metadata.create_all(engine)
         business, role, employee, supplier, category = [uuid4() for _ in range(5)]

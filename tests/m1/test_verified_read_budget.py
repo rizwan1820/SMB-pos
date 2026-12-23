@@ -64,7 +64,7 @@ class VerifiedReadBudgetTests(unittest.TestCase):
              patch.object(dependencies, "new_auth_client") as provider, TestClient(app) as client:
             provider.return_value.auth.get_user.side_effect = verify
             replies = {}
-            for path, budget in [("/me", 4), ("/workspace/bootstrap", 6), ("/reports/dashboard", 6), ("/users", 6), ("/users?include_permissions=true", 7), ("/me/permissions", 5)]:
+            for path, budget in [("/me", 4), ("/me?include_permissions=true", 5), ("/workspace/bootstrap", 6), ("/workspace/bootstrap?include_permissions=true", 7), ("/reports/dashboard", 6), ("/users", 6), ("/users?include_permissions=true", 7), ("/me/permissions", 5)]:
                 checkouts.clear()
                 releases.clear()
                 sql.clear()
@@ -73,10 +73,15 @@ class VerifiedReadBudgetTests(unittest.TestCase):
                 replies[path] = response.json()
                 if "include_permissions" in path:
                     self.assertEqual(response.json()["permissions"], ["report.dashboard", "users.read"])
-                    self.assertEqual(len(response.json()["users"]), 1)
+                    if path.startswith("/users"):
+                        self.assertEqual(len(response.json()["users"]), 1)
+                if not path.startswith("/users"):
+                    self.assertIn("no-store", response.headers["cache-control"])
                 self.assertEqual((len(checkouts), len(releases), len(sql)), (2, 2, budget))
             self.assertEqual(replies["/workspace/bootstrap"],
                              {"actor": replies["/me"], "dashboard": replies["/reports/dashboard"], "dashboard_allowed": True})
+            self.assertEqual(replies["/me?include_permissions=true"], {**replies["/me"], **replies["/me/permissions"]})
+            self.assertEqual(replies["/workspace/bootstrap?include_permissions=true"], {**replies["/workspace/bootstrap"], **replies["/me/permissions"]})
             self.assertEqual(client.get("/roles", headers={"Authorization": "Bearer " + token}).status_code, 403)
             with factory.begin() as db:
                 db.get(Profile, user).is_platform_admin = True
@@ -86,10 +91,14 @@ class VerifiedReadBudgetTests(unittest.TestCase):
             self.assertIsNone(platform.json()["dashboard"])
             self.assertTrue(platform.json()["actor"]["is_platform_admin"])
             self.assertIn("no-store", platform.headers["cache-control"])
+            for path in ("/me?include_permissions=true", "/workspace/bootstrap?include_permissions=true"):
+                self.assertEqual(client.get(path, headers={"Authorization": "Bearer " + token}).json()["permissions"], [])
 
             with factory.begin() as db:
                 db.get(Profile, user).session_epoch += 1
             self.assertEqual(client.get("/workspace/bootstrap", headers={"Authorization": "Bearer " + token}).status_code, 401)
+            for path in ("/me?include_permissions=true", "/workspace/bootstrap?include_permissions=true"):
+                self.assertEqual(client.get(path, headers={"Authorization": "Bearer " + token}).status_code, 401)
             with patch.object(dependencies, "is_revoked", return_value=True):
                 provider.reset_mock()
                 self.assertEqual(client.get("/workspace/bootstrap", headers={"Authorization": "Bearer " + token}).status_code, 401)

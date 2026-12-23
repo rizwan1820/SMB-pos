@@ -54,6 +54,68 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
   vi.clearAllMocks()
+  vi.useRealTimers()
+})
+
+it.each([429, 500, 503])("quarantines HTTP %s and recovers only on manual retry", async status => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA)))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await settleSession()
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("SENSITIVE", { status }))
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(container.textContent).not.toContain("SENSITIVE")
+  expect(container.textContent).toContain("Retry session verification")
+  expect(replace).not.toHaveBeenCalled()
+  expect(clear).toHaveBeenCalled()
+  await act(async () => window.dispatchEvent(new Event("focus")))
+  expect(fetch).toHaveBeenCalledTimes(2)
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorA)))
+  await act(async () => container.querySelector("button")!.click())
+  await settleSession()
+  expect(container.textContent).toContain("Tenant content")
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+it.each([401, 403])("redirects definitive session/account denial %s", async status => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  expect(replace).toHaveBeenCalledWith("/login")
+  expect(container.textContent).not.toContain("Tenant content")
+})
+
+it("network failure does not redirect or leave indefinite loading", async () => {
+  vi.mocked(fetch).mockRejectedValueOnce(new TypeError("network"))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  expect(container.textContent).toContain("temporarily unavailable")
+  expect(container.textContent).not.toContain("Verifying session...")
+  expect(replace).not.toHaveBeenCalled()
+})
+
+it("times out ignored aborts and rejects late success", async () => {
+  vi.useFakeTimers()
+  let finish!: (value: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  await act(async () => vi.advanceTimersByTimeAsync(30_001))
+  expect(container.textContent).toContain("temporarily unavailable")
+  await act(async () => finish(new Response(JSON.stringify(actorA))))
+  expect(container.textContent).not.toContain("Tenant content")
+  expect(replace).not.toHaveBeenCalled()
+})
+
+it("a cross-tab change retires a delayed manual retry", async () => {
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 503 }))
+  await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
+  let finish!: (value: Response) => void
+  vi.mocked(fetch).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await act(async () => container.querySelector("button")!.click())
+  vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify(actorB)))
+  await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "smb-pos:session-change" })))
+  await settleSession()
+  await act(async () => finish(new Response("{}", { status: 401 })))
+  expect(replace).not.toHaveBeenCalled()
+  expect(container.textContent).toContain("Tenant content")
 })
 
 it("remounts tenant content after a cross-tab session switch", async () => {
@@ -75,6 +137,7 @@ it("hides mounted tenant content and redirects on same-tab invalidation", async 
   await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
   await settleSession()
   expect(container.textContent).toContain("Tenant content")
+  vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 401 }))
   await act(async () => notifySessionChange())
   expect(container.textContent).not.toContain("Tenant content")
   expect(replace).toHaveBeenCalledWith("/login")
@@ -233,7 +296,7 @@ it("bootstraps the dashboard once and uses fresh /me on focus", async () => {
   await act(async () => root.render(<AppLayout><p>Tenant content</p></AppLayout>))
   await settleSession()
   expect(container.textContent).toContain("Tenant content")
-  expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/workspace\/bootstrap$/)
+  expect(vi.mocked(fetch).mock.calls[0][0]).toMatch(/workspace\/bootstrap\?include_permissions=true$/)
   vi.mocked(fetch).mockResolvedValueOnce(Response.json(actorA))
   await act(async () => window.dispatchEvent(new Event("focus")))
   expect(vi.mocked(fetch).mock.calls[1][0]).toMatch(/\/me$/)
@@ -365,7 +428,8 @@ it("rejects an invalid business timezone in the authenticated context", async ()
   await settleSession()
 
   expect(container.textContent).not.toContain("Tenant content")
-  expect(replace).toHaveBeenCalledWith("/login")
+  expect(replace).not.toHaveBeenCalled()
+  expect(container.textContent).toContain("Retry session verification")
 })
 
 it("rejects a missing business timezone in the authenticated context", async () => {
@@ -379,5 +443,6 @@ it("rejects a missing business timezone in the authenticated context", async () 
   await settleSession()
 
   expect(container.textContent).not.toContain("Tenant content")
-  expect(replace).toHaveBeenCalledWith("/login")
+  expect(replace).not.toHaveBeenCalled()
+  expect(container.textContent).toContain("Retry session verification")
 })

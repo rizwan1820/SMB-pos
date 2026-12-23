@@ -1,4 +1,5 @@
 """Bounded, tenant-filtered history reads on synthetic in-memory SQLite."""
+from tests.m1.sqlite_supplier_codes import install_supplier_codes
 from collections import Counter
 from datetime import datetime, timezone
 from importlib import import_module
@@ -26,6 +27,7 @@ Return = import_module("app.models.return").Return
 class HistoryPaginationTests(TestCase):
     def setUp(self):
         self.engine = create_engine("sqlite://")
+        self.addCleanup(install_supplier_codes(self.engine))
         self.addCleanup(self.engine.dispose)
         for model in (Customer, InventoryMovement, Invoice, Order, Payment, Product, Refund, StockReceipt, Supplier, Return):
             model.__table__.create(self.engine)

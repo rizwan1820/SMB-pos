@@ -54,6 +54,9 @@ def main() -> None:
                 if actor.session_epoch is None:
                     raise RuntimeError("Current session epoch required")
                 product_service.authorize_product_mutation(db, actor, "inventory.opening.post")
+                product_service.authorize_product_mutation(
+                    db, actor, "suppliers.create"
+                )
                 actors.append(actor)
                 db.rollback()
         modules = (category_service, customer_service, inventory_service, order_service,
@@ -70,7 +73,7 @@ def main() -> None:
                 category = category_service.create_category(CategoryCreate(name="M1.2 posting probe"), a)
                 supplier = supplier_service.create_supplier(SupplierCreate(
                     name="M1.2 posting probe", contact_person="Synthetic", phone="000",
-                    email="synthetic@example.test", address="Synthetic"), a)
+                    email="synthetic@example.test", address="Synthetic"), a, uuid4())
                 customer = customer_service.create_customer(CustomerCreate(name="M1.2 posting probe"), a)
                 product = product_service.create_product(ProductCreate(
                     category_id=category.id, name="M1.2 posting probe", sku="M12-PROBE",

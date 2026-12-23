@@ -13,8 +13,26 @@ const SESSION_TRANSITION_PREFIX = "smb-pos:session-transition:"
 export const SESSION_CHANGE_EVENT = "smb-pos:session-change"
 let sessionGeneration = 0
 
-function changedSession(): void {
+const retirementListeners = new Set<() => void>()
+
+export function subscribeSessionRetirement(listener: () => void) {
+  retirementListeners.add(listener)
+
+  return () => {
+    retirementListeners.delete(listener)
+  }
+}
+
+function advanceSessionGeneration() {
   sessionGeneration++
+
+  for (const listener of retirementListeners) {
+    listener()
+  }
+}
+
+function changedSession(): void {
+  advanceSessionGeneration()
   abortPendingReads()
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(SESSION_CHANGE_EVENT))
@@ -151,7 +169,7 @@ export function actorScope(actor: SessionActor): string {
 }
 
 export async function retireCache(client: QueryClient): Promise<void> {
-  sessionGeneration++
+  advanceSessionGeneration()
   abortPendingReads()
   await client.cancelQueries()
   client.clear()

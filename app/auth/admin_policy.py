@@ -17,12 +17,24 @@ ADMIN_PERMISSIONS = frozenset({
     "users.read", "users.invite", "roles.read", "roles.manage", "users.assign_role", "users.deactivate", "pos.checkout", "report.dashboard",
     "products.create", "products.update",
     "inventory.opening.post",
+    "suppliers.read",
+    "suppliers.create",
+    "suppliers.update",
+    "suppliers.archive",
+    "suppliers.reactivate",
+    "suppliers.category.manage",
 })
 
 OWNER_MANAGED_PERMISSIONS = frozenset({
     "pos.checkout", "report.dashboard",
     "products.create", "products.update",
     "inventory.opening.post",
+    "suppliers.read",
+    "suppliers.create",
+    "suppliers.update",
+    "suppliers.archive",
+    "suppliers.reactivate",
+    "suppliers.category.manage",
 })
 
 

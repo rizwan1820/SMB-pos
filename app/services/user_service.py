@@ -1,4 +1,6 @@
 from contextlib import closing
+import logging
+from app.auth.failure_policy import classify_auth_failure
 from uuid import UUID
 
 from app.auth.supabase_auth import new_auth_client, supabase
@@ -247,7 +249,11 @@ def deactivate_user(target_id, actor):
         db.close()
 
 
+logger = logging.getLogger(__name__)
+
+
 def login_user(user):
+    stage = "auth_provider"
     try:
         with closing(new_auth_client().auth) as auth:
             response = auth.sign_in_with_password({
@@ -256,21 +262,31 @@ def login_user(user):
             })
 
         if response.session is None or response.user is None:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+            raise RuntimeError("Incomplete authentication response")
 
+        stage = "database_session"
         db = SessionLocal()
         try:
+            stage = "database_checkout_and_context"
             bind_verified_actor(db, UUID(str(response.user.id)))
+            stage = "actor_verification"
             actor = resolve_actor(db, response.user.id)
+            stage = "session_registration"
             register_app_session(db, response.session.access_token, actor)
+        except Exception:
+            try:
+                db.rollback()
+            except Exception:
+                logger.warning("login_failure stage=rollback_cleanup status=500")
+            raise
         finally:
             db.close()
         return response.session
 
-    except HTTPException:
+    except HTTPException as error:
+        logger.warning("login_failure stage=%s status=%s", stage, error.status_code)
         raise
-    except Exception:
-        raise HTTPException(
-            status_code=401,
-            detail="Invalid email or password"
-        )
+    except Exception as error:
+        status, detail = classify_auth_failure(error, login=True)
+        logger.warning("login_failure stage=%s status=%s", stage, status)
+        raise HTTPException(status_code=status, detail=detail) from None

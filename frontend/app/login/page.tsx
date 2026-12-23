@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { beginSessionTransition, endSessionTransition, retireCache, markLoginAttempt, isSessionTransitionActive, withSessionCookieLock } from "@/components/session-cache"
 
@@ -24,9 +24,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const submitting = useRef(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
 
     setLoading(true)
     setError(null)
@@ -58,7 +61,13 @@ export default function LoginPage() {
           )
 
           if (!response.ok) {
-            setError("Invalid email or password.")
+            const messages: Record<number, string> = {
+              401: "Invalid email or password.",
+              403: "Your account is unavailable. Contact your administrator.",
+              429: "Too many sign-in attempts. Wait before trying again.",
+              503: "Sign-in is temporarily unavailable. Please try again later.",
+            }
+            setError(messages[response.status] ?? "Unable to sign in due to an unexpected server error. Please try again later.")
             return
           }
 
@@ -67,10 +76,16 @@ export default function LoginPage() {
           endSessionTransition(transition)
         }
       })
-    } catch {
-      setError(navigator.locks ? "Unable to sign in. Check your connection and try again." :
-        "Open the POS over HTTPS or localhost in a browser that supports Web Locks.")
+    } catch (failure) {
+      setError(!navigator.locks
+        ? "Open the POS over HTTPS or localhost in a browser that supports Web Locks."
+        : failure instanceof DOMException && ["TimeoutError", "AbortError"].includes(failure.name)
+          ? "Sign-in timed out. Check your connection before trying again."
+          : failure instanceof TypeError
+            ? "Unable to connect. Check your network and try again."
+            : "Unable to sign in. Please try again later.")
     } finally {
+      submitting.current = false
       setLoading(false)
     }
   }

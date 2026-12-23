@@ -21,6 +21,40 @@ from app.models.role_permission import RolePermission
 from app.models.permission import Permission
 
 
+def authorize_product_read(db, actor, permission):
+    if not isinstance(permission, str) or not permission:
+        raise HTTPException(403, "Permission denied")
+
+    if actor.is_platform_admin:
+        raise HTTPException(403, "Permission denied")
+
+    if getattr(actor, "session_epoch", None) is None:
+        raise HTTPException(401, "Session unavailable")
+
+    allowed = db.execute(
+        select(Profile.id)
+        .join(Business, Business.id == Profile.business_id)
+        .join(RolePermission, RolePermission.role_id == Profile.role_id)
+        .join(Permission, Permission.id == RolePermission.permission_id)
+        .where(
+            Business.id == actor.business_id,
+            Business.status == "active",
+            Profile.id == actor.id,
+            Profile.business_id == actor.business_id,
+            Profile.status == "active",
+            Profile.role_id == actor.role_id,
+            Profile.session_epoch == actor.session_epoch,
+            Profile.is_platform_admin.is_(False),
+            RolePermission.business_id == actor.business_id,
+            Permission.name == permission,
+        )
+        .limit(1)
+    ).first()
+
+    if allowed is None:
+        raise HTTPException(403, "Permission denied")
+
+
 def authorize_product_mutation(db, actor, permission):
     permissions = {permission} if isinstance(permission, str) else set(permission)
     if not permissions:
@@ -434,7 +468,9 @@ def assign_supplier_to_product(product_id, supplier_id, current_user):
     db = tenant_session(current_user)
 
     try:
-        authorize_product_mutation(db, current_user, "products.update")
+        authorize_product_mutation(
+            db, current_user, {"products.update", "suppliers.read"}
+        )
 
         product = (
             db.query(Product)
@@ -457,6 +493,7 @@ def assign_supplier_to_product(product_id, supplier_id, current_user):
                 Supplier.id == supplier_id,
                 Supplier.business_id == business_id
             )
+            .with_for_update()
             .first()
         )
 
@@ -464,6 +501,12 @@ def assign_supplier_to_product(product_id, supplier_id, current_user):
             raise HTTPException(
                 status_code=404,
                 detail="Supplier not found"
+            )
+
+        if supplier.status != "active":
+            raise HTTPException(
+                status_code=409,
+                detail="Inactive supplier cannot be assigned"
             )
 
         existing_link = db.get(
@@ -504,38 +547,55 @@ def assign_supplier_to_product(product_id, supplier_id, current_user):
         db.close()
 
 
-def get_suppliers_for_product(product_id, current_user):
+def get_suppliers_for_product_in_transaction(db, product_id, current_user):
     business_id = current_user.business_id
+    from app.services.supplier_service import serialize_supplier_list_item
+
+    authorize_product_read(db, current_user, "suppliers.read")
+
+    product = (
+        db.query(Product)
+        .filter(
+            Product.id == product_id,
+            Product.business_id == business_id
+        )
+        .first()
+    )
+
+    if not product:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    suppliers = (
+        db.query(Supplier)
+        .join(
+            ProductSupplier,
+            ProductSupplier.supplier_id == Supplier.id
+        )
+        .filter(
+            ProductSupplier.product_id == product_id,
+            ProductSupplier.business_id == business_id,
+            Supplier.business_id == business_id
+        )
+        .order_by(Supplier.name, Supplier.id)
+        .all()
+    )
+
+    return [
+        serialize_supplier_list_item(row)
+        for row in suppliers
+    ]
+
+
+
+def get_suppliers_for_product(product_id, current_user):
     db = tenant_session(current_user)
 
     try:
-        product = (
-            db.query(Product)
-            .filter(
-                Product.id == product_id,
-                Product.business_id == business_id
-            )
-            .first()
+        return get_suppliers_for_product_in_transaction(
+            db, product_id, current_user
         )
-
-        if not product:
-            raise HTTPException(
-                status_code=404,
-                detail="Product not found"
-            )
-
-        return (
-            db.query(Supplier)
-            .join(
-                ProductSupplier,
-                ProductSupplier.supplier_id == Supplier.id
-            )
-            .filter(
-                ProductSupplier.product_id == product_id,
-                Supplier.business_id == business_id
-            )
-            .all()
-        )
-
     finally:
         db.close()

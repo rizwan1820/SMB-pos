@@ -1,4 +1,5 @@
 """HTTP contract and connection budgets. Only the Auth provider and PostgreSQL GUCs are simulated."""
+from tests.m1.sqlite_supplier_codes import install_supplier_codes
 from collections import Counter
 from contextlib import ExitStack
 from math import ceil
@@ -35,6 +36,7 @@ PATHS = ("/products?status=active&limit=25&offset=0",
 class CatalogHttpTests(unittest.TestCase):
     def setUp(self):
         engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        self.addCleanup(install_supplier_codes(engine))
         self.addCleanup(engine.dispose)
 
         @event.listens_for(engine, "connect")
@@ -420,10 +422,18 @@ class CatalogHttpTests(unittest.TestCase):
         from app.models.role_permission import RolePermission
 
         permission_id = uuid5(NAMESPACE_URL, "batch2/users.read")
+        supplier_permission_id = uuid5(
+            NAMESPACE_URL, "batch2/suppliers.read"
+        )
 
         with self.factory.begin() as db:
             db.add(Permission(
                 id=permission_id, name="users.read"
+            ))
+
+            db.add(Permission(
+                id=supplier_permission_id,
+                name="suppliers.read",
             ))
 
             for tenant, (token, (user, business)) in enumerate(
@@ -435,6 +445,12 @@ class CatalogHttpTests(unittest.TestCase):
                     business_id=business,
                     role_id=role_id,
                     permission_id=permission_id,
+                ))
+
+                db.add(RolePermission(
+                    business_id=business,
+                    role_id=role_id,
+                    permission_id=supplier_permission_id,
                 ))
 
                 for i in range(120):
@@ -587,6 +603,16 @@ class CatalogHttpTests(unittest.TestCase):
                     )
                     self.assertEqual(response.status_code, 422)
 
+    def test_batch2_suppliers_permission_denied(self):
+        token = next(iter(self.tokens))
+
+        for params in ("", "?include_total=true"):
+            response = self.request("/suppliers" + params, token)
+            self.assertEqual(response.status_code, 403)
+            self.assertEqual(
+                self.counts["checkout"], self.counts["checkin"]
+            )
+
     def test_batch2_users_permission_denied(self):
         token = next(iter(self.tokens))
 
@@ -624,7 +650,13 @@ class CatalogHttpTests(unittest.TestCase):
 
             print("\nBUDGET", endpoint, before, "->", after)
 
-            if endpoint in ("/suppliers", "/categories"):
+            if endpoint == "/suppliers":
+                self.assertEqual(before["checkout"], 2)
+                self.assertEqual(before["before_cursor_execute"], 6)
+                self.assertEqual(after["checkout"], 2)
+                self.assertEqual(after["before_cursor_execute"], 7)
+
+            if endpoint == "/categories":
                 self.assertEqual(before["checkout"], 2)
                 self.assertEqual(before["before_cursor_execute"], 5)
                 self.assertEqual(after["checkout"], 2)
@@ -776,6 +808,158 @@ class CatalogHttpTests(unittest.TestCase):
             finally:
                 with self.factory.begin() as db:
                     setattr(db.get(Profile, user), field, old)
+
+    def seed_supplier_product_http(self):
+        from app.models.supplier import Supplier
+        from app.models.product_supplier import ProductSupplier
+
+        self.seed_batch2()
+        token, (user, business) = next(iter(self.tokens.items()))
+
+        with self.factory.begin() as db:
+            product = db.query(Product).filter_by(
+                business_id=business
+            ).first()
+
+            supplier = db.query(Supplier).filter_by(
+                business_id=business
+            ).first()
+
+            supplier.cnic = "1234567890123"
+
+            product_id = product.id
+            supplier_id = supplier.id
+
+            db.add(ProductSupplier(
+                business_id=business,
+                product_id=product_id,
+                supplier_id=supplier_id,
+            ))
+
+        return token, user, business, product_id, supplier_id
+
+    def test_supplier_product_http_budget(self):
+        token, _, _, product_id, _ = self.seed_supplier_product_http()
+
+        response = self.request(
+            f"/products/{product_id}/suppliers", token
+        )
+
+        self.assertEqual(response.status_code, 200)
+        print("\nBUDGET product-linked suppliers", dict(self.counts))
+
+        self.assertEqual(self.counts["checkout"], 2)
+        self.assertEqual(self.counts["checkin"], 2)
+        self.assertEqual(self.counts["before_cursor_execute"], 7)
+
+    def test_supplier_profile_join_http_budget(self):
+        from app.models.supplier import Supplier
+        from app.models.supplier_category import SupplierCategory
+        token, _, business, _, supplier_id = self.seed_supplier_product_http()
+        with self.factory.begin() as db:
+            category = SupplierCategory(business_id=business, name="Joined category", status="archived")
+            db.add(category)
+            db.flush()
+            db.get(Supplier, supplier_id).category_id = category.id
+        response = self.request(f"/suppliers/{supplier_id}", token)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["category_name"], "Joined category")
+        self.assertEqual(response.json()["category_status"], "archived")
+        self.assertNotIn("cnic", response.json())
+        self.assertEqual(response.json()["cnic_masked"], "*********0123")
+        print("\nBUDGET supplier profile joined category", dict(self.counts))
+        self.assertEqual(self.counts["checkout"], 2)
+        self.assertEqual(self.counts["checkin"], 2)
+        self.assertEqual(self.counts["before_cursor_execute"], 6)
+
+    def test_workspace_permission_seed_tenant_isolation(self):
+        from app.models.role_permission import RolePermission
+        self.seed_batch2()
+        tokens = list(self.tokens)
+        _, other_business = self.tokens[tokens[1]]
+        with self.factory.begin() as db:
+            db.query(RolePermission).filter(RolePermission.business_id == other_business).delete()
+        for path in ("/me?include_permissions=true", "/workspace/bootstrap?include_permissions=true"):
+            allowed = self.request(path, tokens[0])
+            self.assertEqual(allowed.status_code, 200, allowed.text)
+            self.assertIn("suppliers.read", allowed.json()["permissions"])
+            denied = self.request(path, tokens[1])
+            self.assertEqual(denied.status_code, 200, denied.text)
+            self.assertEqual(denied.json()["permissions"], [])
+            self.assertIn("no-store", denied.headers["cache-control"])
+
+    def test_workspace_permission_seed_rejects_stale_session(self):
+        self.seed_batch2()
+        token, (user, _) = next(iter(self.tokens.items()))
+        with self.factory.begin() as db:
+            db.get(Profile, user).session_epoch += 1
+        for path in ("/me?include_permissions=true", "/workspace/bootstrap?include_permissions=true"):
+            response = self.request(path, token)
+            self.assertEqual(response.status_code, 401)
+            self.assertNotIn("permissions", response.json())
+            self.assertIn("no-store", response.headers["cache-control"])
+
+    def test_supplier_product_http_masking(self):
+        token, _, business, product_id, supplier_id = (
+            self.seed_supplier_product_http()
+        )
+
+        response = self.request(
+            f"/products/{product_id}/suppliers", token
+        )
+
+        self.assertEqual(response.status_code, 200)
+        rows = response.json()
+        self.assertEqual(len(rows), 1)
+
+        row = rows[0]
+        self.assertEqual(row["id"], str(supplier_id))
+        self.assertEqual(row["business_id"], str(business))
+        self.assertEqual(row["cnic_masked"], "*********0123")
+
+        for field in ("cnic", "ntn", "strn"):
+            self.assertNotIn(field, row)
+
+        self.assertNotIn("1234567890123", response.text)
+
+    def test_supplier_product_http_foreign_tenant(self):
+        token, _, _, product_id, _ = self.seed_supplier_product_http()
+        foreign_token = next(t for t in self.tokens if t != token)
+
+        response = self.request(
+            f"/products/{product_id}/suppliers", foreign_token
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.counts["checkout"], self.counts["checkin"])
+
+    def test_supplier_product_http_permission_denied(self):
+        from app.models.permission import Permission
+        from app.models.role_permission import RolePermission
+
+        token, user, business, product_id, _ = (
+            self.seed_supplier_product_http()
+        )
+
+        with self.factory.begin() as db:
+            role_id = db.get(Profile, user).role_id
+            permission = db.query(Permission).filter_by(
+                name="suppliers.read"
+            ).one()
+
+            db.query(RolePermission).filter_by(
+                business_id=business,
+                role_id=role_id,
+                permission_id=permission.id,
+            ).delete()
+
+        response = self.request(
+            f"/products/{product_id}/suppliers", token
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.counts["checkout"], self.counts["checkin"])
+
 
     def benchmark(self):
         token = next(iter(self.tokens))

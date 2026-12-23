@@ -14,6 +14,11 @@ from app.database.local_benchmark_guard import (
     check_local_url,
     verify_local_connection,
 )
+from app.database.rev005_verification_guard import (
+    check_rev005_url,
+    verify_rev005_connection,
+)
+
 import app.models  # noqa: F401
 
 # this is the Alembic Config object, which provides
@@ -26,6 +31,11 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 def approved_m0_url() -> str:
+    if os.getenv("REV005_VERIFY_MODE") == "1":
+        raw_url = os.getenv("REV005_MIGRATOR_URL", "")
+        check_rev005_url(raw_url)
+        return raw_url
+
     if os.getenv("LOCAL_BENCHMARK_MODE") == "1":
         raw_url = os.getenv("LOCAL_BENCHMARK_MIGRATOR_URL", "")
         check_local_url(raw_url, MIGRATOR)
@@ -64,6 +74,9 @@ def run_migrations_offline() -> None:
     script output.
 
     """
+    if os.getenv("REV005_VERIFY_MODE") == "1":
+        raise M0GuardError("REV005 requires online verification")
+
     if os.getenv("LOCAL_BENCHMARK_MODE") == "1":
         raise M0GuardError("Local benchmark requires online verification")
 
@@ -89,16 +102,23 @@ def run_migrations_online() -> None:
     runner = os.getenv("M0_RUNNER_TEST_MODE") == "1"
     local = os.getenv("LOCAL_BENCHMARK_MODE") == "1"
 
-    if local:
+    rev005 = os.getenv("REV005_VERIFY_MODE") == "1"
+
+    if rev005:
+        check_rev005_url(raw_url)
+    elif local:
         verify_local_connection(raw_url, MIGRATOR)
     elif runner:
         verify_runner(raw_url, database=os.environ["M0_RUNNER_DATABASE"], role="m0_migrator")
     else:
         verify_connection(raw_url, "smb_pos_m0_migrator")
     engine = create_engine(make_url(raw_url).set(drivername="postgresql+psycopg"),
-                           connect_args={"sslmode": "disable" if (runner or local) else "require", "connect_timeout": 8})
+                           connect_args={"sslmode": "disable" if (runner or local or rev005) else "require", "connect_timeout": 8})
     try:
         with engine.connect() as connection:
+            if rev005:
+                verify_rev005_connection(connection, raw_url)
+
             context.configure(
                 connection=connection, target_metadata=target_metadata
             )

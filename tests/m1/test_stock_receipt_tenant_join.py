@@ -1,3 +1,4 @@
+from tests.m1.sqlite_supplier_codes import install_supplier_codes
 import unittest
 from datetime import date
 from decimal import Decimal
@@ -24,6 +25,7 @@ class StockReceiptJoinTests(unittest.TestCase):
     def test_cross_business_creator_cannot_be_returned(self):
         engine = create_engine("sqlite+pysqlite:///:memory:",
                                connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        self.addCleanup(install_supplier_codes(engine))
         Base.metadata.create_all(engine)
         a, b, role_a, role_b, profile_a, profile_b = [uuid4() for _ in range(6)]
         supplier_a, valid_receipt, malformed_receipt = uuid4(), uuid4(), uuid4()

@@ -583,6 +583,55 @@ def admin_snapshot(database, projection=None):
     return projection, snapshots
 
 
+def normalize_restored_expression(value):
+    """Normalize PostgreSQL 17 constant varchar-array casts."""
+    import re
+
+    if not isinstance(value, str):
+        return value
+
+    literal = r"'[a-z_][a-z_0-9]*'"
+    element = literal + r"::character varying"
+
+    pattern = re.compile(
+        r"\(ARRAY\[("
+        + element
+        + r"(?:, " + element + r")*)\]\)::text\[\]"
+    )
+
+    def expand(match):
+        elements = match.group(1).split(", ")
+        return "ARRAY[" + ", ".join(
+            "(" + item + ")::text"
+            for item in elements
+        ) + "]"
+
+    return pattern.sub(expand, value)
+
+
+def normalize_security_rows(name, rows):
+    expression_fields = {
+        "constraints": (2,),
+        "indexes": (2,),
+        "policies": (5, 6),
+    }
+
+    fields = expression_fields.get(name, ())
+    normalized = []
+
+    for row in rows:
+        values = list(row)
+
+        for index in fields:
+            values[index] = normalize_restored_expression(
+                values[index]
+            )
+
+        normalized.append(tuple(values))
+
+    return normalized
+
+
 def security_snapshot(database):
     verify_runner(
         runner_url(database),
@@ -770,8 +819,12 @@ def verify_backup_restore():
     mismatches = []
 
     for name in security_before:
-        expected = security_before[name]
-        actual = security_after[name]
+        expected = normalize_security_rows(
+            name, security_before[name]
+        )
+        actual = normalize_security_rows(
+            name, security_after[name]
+        )
 
         if expected == actual:
             continue

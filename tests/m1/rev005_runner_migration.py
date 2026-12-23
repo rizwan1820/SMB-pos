@@ -1045,6 +1045,29 @@ def main():
         "REV-005 baseline mismatch",
     )
 
+    if populated:
+        with admin_connection(DATABASE) as conn:
+            supplier_id = rls.fixture_id("supplier", 0)
+            business = rls.BUSINESSES[0][0]
+
+            row = conn.execute("""
+                UPDATE public.suppliers
+                SET status = 'inactive'
+                WHERE id = %s
+                  AND business_id = %s
+                  AND status = 'active'
+                RETURNING id
+            """, (supplier_id, business)).fetchone()
+
+            require(
+                row is not None,
+                "Historical supplier fixture missing",
+            )
+
+            conn.commit()
+
+        print("PASS: Historical inactive supplier seeded")
+
     original_columns, original_data = admin_snapshot(DATABASE)
     original_permissions, original_assignments = permission_snapshot(DATABASE)
 
@@ -1088,6 +1111,29 @@ def main():
     _, migrated_data = admin_snapshot(
         DATABASE, preserved_columns
     )
+
+    if populated:
+        with admin_connection(DATABASE) as conn:
+            row = conn.execute("""
+                SELECT status, supplier_code, version
+                FROM suppliers
+                WHERE id = %s AND business_id = %s
+            """, (
+                rls.fixture_id("supplier", 0),
+                rls.BUSINESSES[0][0],
+            )).fetchone()
+
+            require(
+                row is not None
+                and row[0] == "inactive"
+                and bool(row[1])
+                and row[2] == 1,
+                "Historical inactive supplier not preserved",
+            )
+
+            conn.rollback()
+
+        print("PASS: Historical inactive supplier preserved")
 
     for table in preserved_columns:
         require(

@@ -8,6 +8,7 @@ from pydantic import (
 
 
 SupplierStatus = Literal["active", "archived"]
+SupplierDirectoryStatus = Literal["active", "inactive", "archived"]
 
 
 class SupplierBase(BaseModel):

@@ -48,7 +48,7 @@ function Controller({ supplier, allowed, ready, canDispatch }: Props) {
   async function run(recover: boolean) {
     if (lock.current || !ready || !permitted() || generation !== currentSessionGeneration()) return
     const original = target
-    if (!recover && (!original || blocked || original.version !== supplier.version || supplier.status !== "archived")) {
+    if (!recover && (!original || blocked || original.version !== supplier.version || !["inactive", "archived"].includes(supplier.status))) {
       setTarget(null)
       setBlocked(true)
       setMessage("Supplier changed. Reload before reactivating.")
@@ -65,7 +65,7 @@ function Controller({ supplier, allowed, ready, canDispatch }: Props) {
         if (!current()) return
         if (fresh.id !== supplier.id || fresh.supplier_code !== supplier.supplier_code ||
             !Number.isSafeInteger(fresh.version) || fresh.version < 1 ||
-            !["active", "archived"].includes(fresh.status)) throw new Error("Unverified supplier")
+            !["active", "inactive", "archived"].includes(fresh.status)) throw new Error("Unverified supplier")
         await client.invalidateQueries({ queryKey: ["suppliers"] }, { throwOnError: true })
         if (!current()) return
         setTarget(null)
@@ -96,7 +96,7 @@ function Controller({ supplier, allowed, ready, canDispatch }: Props) {
     }
   }
 
-  if (!allowed || supplier.status !== "archived") return null
+  if (!allowed || !["inactive", "archived"].includes(supplier.status)) return null
   return <div className="space-y-2">
     {message ? <Feedback>{message}</Feedback> : null}
     {blocked ? <Button variant="outline" disabled={busy || !ready} onClick={() => void run(true)}>Reload supplier</Button> :

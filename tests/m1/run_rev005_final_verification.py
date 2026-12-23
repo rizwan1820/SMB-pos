@@ -38,7 +38,7 @@ def main():
     HEAD = "34e5ab9c7d21"
     ADMIN = "smb_pos_m0_migrator"
     RUNTIME = "smb_pos_m0_runtime"
-    PREFIX = "Synthetic REV005 Final Verification "
+    PREFIX = "Synthetic REV005 B2 Verification "
 
     PERMISSIONS = {
         "suppliers.read",
@@ -762,6 +762,165 @@ def main():
             "All synthetic suppliers remain active",
         )
 
+        phase = "historical inactive supplier verification"
+
+        before = snapshot()
+
+        targets = [
+            row for row in before[0]
+            if row.supplier_code in ("SUP-000002", "SUP-000003")
+        ]
+
+        require(
+            len(targets) == 2
+            and all(row.status == "active" for row in targets),
+            "Two dedicated synthetic lifecycle targets available",
+        )
+
+        # Reproduce historical inactive records inside this
+        # runner's own synthetic tenant only.
+        with admin.begin() as conn:
+            verify(conn, ADMIN)
+
+            conn.execute(text("""
+                SELECT set_config('app.actor_id', :actor, true),
+                       set_config('app.business_id', :business, true)
+            """), {
+                "actor": str(actor_id),
+                "business": str(business_id),
+            })
+
+            for target in targets:
+                changed = conn.execute(text("""
+                    UPDATE public.suppliers
+                    SET status = 'inactive'
+                    WHERE id = :id
+                      AND business_id = :business
+                      AND status = 'active'
+                      AND version = :version
+                    RETURNING id
+                """), {
+                    "id": target.id,
+                    "business": business_id,
+                    "version": target.version,
+                }).scalar_one()
+
+                require(
+                    changed == target.id,
+                    "Synthetic historical status prepared",
+                )
+
+        inactive_before = snapshot()
+
+        with patch.object(
+            suppliers, "tenant_session",
+            side_effect=local_session,
+        ):
+            first, second = targets
+
+            try:
+                suppliers.update_supplier(
+                    first.id,
+                    SupplierVersionedUpdate(
+                        version=first.version,
+                        notes="Inactive update must fail",
+                    ),
+                    actor,
+                )
+            except HTTPException as exc:
+                require(
+                    exc.status_code == 409,
+                    "Inactive supplier editing rejected",
+                )
+            else:
+                raise RuntimeError("Inactive supplier editing succeeded")
+
+            require(
+                snapshot() == inactive_before,
+                "Rejected inactive edit preserves state",
+            )
+
+            results = parallel(
+                lambda: suppliers.reactivate_supplier(
+                    first.id,
+                    SupplierReactivate(version=first.version),
+                    actor,
+                ),
+                lambda: suppliers.reactivate_supplier(
+                    first.id,
+                    SupplierReactivate(version=first.version),
+                    actor,
+                ),
+            )
+
+            require(
+                sorted(result[0] for result in results) == [200, 409],
+                "Concurrent inactive reactivation: one success",
+            )
+
+            results = parallel(
+                lambda: suppliers.archive_supplier(
+                    second.id,
+                    SupplierArchive(version=second.version),
+                    actor,
+                ),
+                lambda: suppliers.archive_supplier(
+                    second.id,
+                    SupplierArchive(version=second.version),
+                    actor,
+                ),
+            )
+
+            require(
+                sorted(result[0] for result in results) == [200, 409],
+                "Concurrent inactive archive: one success",
+            )
+
+        after = snapshot()
+
+        require(
+            len(after[0]) == len(before[0])
+            and after[2] == before[2]
+            and after[3] == before[3]
+            and len(after[1]) == len(before[1]) + 2,
+            "Inactive transitions preserve identity and counters",
+        )
+
+        for target, status, action in (
+            (first, "active", "supplier.reactivated"),
+            (second, "archived", "supplier.archived"),
+        ):
+            current = next(
+                row for row in after[0] if row.id == target.id
+            )
+
+            require(
+                current.status == status
+                and current.version == target.version + 1
+                and current.supplier_code == target.supplier_code,
+                f"Inactive transition to {status}: exact final state",
+            )
+
+            matching = [
+                event for event in after[1]
+                if event.target_id == target.id
+                and event.action == action
+            ]
+
+            require(
+                len(matching) == 1
+                and matching[0].actor_id == actor_id
+                and matching[0].details["previous_status"] == "inactive"
+                and matching[0].details["status"] == status
+                and matching[0].details["previous_version"] == target.version
+                and matching[0].details["version"] == target.version + 1,
+                f"Inactive transition to {status}: exact audit metadata",
+            )
+
+        lines.append(
+            "PASS: Historical inactive supplier lifecycle reconciled"
+        )
+
         lines.append(
             "LIMITATION: Local service-level measurements only. "
             "No HTTP, provider authentication or network latency."
@@ -790,7 +949,20 @@ def main():
             ).hexdigest()
         )
 
+        from tests.m1.rev005_source_provenance import (
+            capture_source_provenance,
+        )
+
+        provenance = capture_source_provenance()
+        lines.extend(provenance)
+
         run()
+
+        require(
+            capture_source_provenance() == provenance,
+            "Source provenance unchanged during execution",
+        )
+
         exit_code = 0
 
     except (Exception, KeyboardInterrupt) as exc:

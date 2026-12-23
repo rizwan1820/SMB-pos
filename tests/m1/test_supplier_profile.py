@@ -227,6 +227,50 @@ class SupplierProfileTests(unittest.TestCase):
 
         self.assertEqual(error.exception.status_code, 422)
 
+    def test_inactive_supplier_can_be_archived(self):
+        self.row.status = "inactive"
+        self.db.flush()
+        code = self.row.supplier_code
+
+        result = self.archive()
+
+        self.assertEqual(result["status"], "archived")
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(result["supplier_code"], code)
+
+    def test_inactive_supplier_can_be_reactivated(self):
+        self.row.status = "inactive"
+        self.db.flush()
+        code = self.row.supplier_code
+
+        result = self.reactivate(version=1)
+
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(result["supplier_code"], code)
+        self.assertEqual(result["id"], self.row.id)
+
+    def test_inactive_supplier_cannot_be_edited(self):
+        self.row.status = "inactive"
+        self.db.flush()
+
+        with self.assertRaises(HTTPException) as error:
+            self.update(name="Prohibited update")
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(self.row.version, 1)
+
+    def test_inactive_supplier_stale_reactivation_rejected(self):
+        self.row.status = "inactive"
+        self.db.flush()
+
+        with self.assertRaises(HTTPException) as error:
+            self.reactivate(version=2)
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(self.row.status, "inactive")
+        self.assertEqual(self.row.version, 1)
+
     def test_archive_increments_version(self):
         result = self.archive()
 

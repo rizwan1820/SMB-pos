@@ -400,6 +400,51 @@ describe("Supplier archive recovery", () => {
 })
 
 describe("Supplier archive edge cases", () => {
+  it("allows authorized archiving of a historical inactive supplier", async () => {
+    const inactive = {
+      ...state.records[0],
+      status: "inactive",
+    } as Supplier
+
+    state.records = [inactive]
+    archive.mockResolvedValueOnce({
+      ...inactive,
+      status: "archived",
+      version: inactive.version + 1,
+    })
+
+    await render()
+
+    expect(archiveButton()?.disabled).toBe(false)
+
+    await openArchive()
+    expect(archive).not.toHaveBeenCalled()
+
+    await confirm()
+
+    expect(archive).toHaveBeenCalledExactlyOnceWith(
+      inactive.id,
+      inactive.version,
+    )
+  })
+
+  it("rejects archive confirmation after inactive status changes", async () => {
+    const inactive = {
+      ...state.records[0],
+      status: "inactive",
+    } as Supplier
+
+    state.records = [inactive]
+    await render()
+    await openArchive()
+
+    state.records = [{ ...inactive, status: "active" }]
+    await render()
+    await confirm()
+
+    expect(archive).not.toHaveBeenCalled()
+  })
+
   it("requires directory read permission", async () => {
     state.grants = ["suppliers.archive"]
     await render()

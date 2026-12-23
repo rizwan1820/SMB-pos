@@ -161,7 +161,7 @@ export async function getSuppliersPage(
     sortBy: SupplierSortField
     sortOrder: SortOrder
     activeOnly?: boolean
-    status?: "active" | "archived"
+    status?: "active" | "inactive" | "archived"
     categoryId?: string
   },
   signal?: AbortSignal,
@@ -287,7 +287,7 @@ export function validateSupplierSnapshot(value: unknown): asserts value is Suppl
       typeof row.business_id !== "string" || !row.business_id ||
       typeof row.supplier_code !== "string" || !/^SUP-[0-9]{6,19}$/.test(row.supplier_code) ||
       typeof row.name !== "string" || !row.name.trim() ||
-      !["active", "archived"].includes(row.status) ||
+      !["active", "inactive", "archived"].includes(row.status) ||
       !Number.isSafeInteger(row.version) || row.version < 1 || row.version > 2147483647 ||
       typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at)) ||
       typeof row.updated_at !== "string" || !Number.isFinite(Date.parse(row.updated_at)) ||
@@ -351,9 +351,9 @@ export async function getSupplierProfile(
 }
 
 export async function reactivateSupplier(original: Supplier) {
-  if (original.status !== "archived" || !Number.isSafeInteger(original.version) ||
+  if (!["inactive", "archived"].includes(original.status) || !Number.isSafeInteger(original.version) ||
       original.version < 1 || original.version >= 2147483647) {
-    throw new Error("Reload an archived supplier with a valid version before reactivating.")
+    throw new Error("Reload an inactive or archived supplier with a valid version before reactivating.")
   }
   const result = await fetchJson<Supplier>(
     `/suppliers/${encodeURIComponent(original.id)}/reactivate`,

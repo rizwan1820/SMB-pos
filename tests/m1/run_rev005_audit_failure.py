@@ -23,6 +23,7 @@ def main():
     from app.schemas.supplier import (
         SupplierCreate,
         SupplierVersionedUpdate,
+        SupplierArchive,
     )
     from app.services import supplier_service as suppliers
 
@@ -44,6 +45,7 @@ def main():
     ]
     engines = []
     injections = []
+    sqlstates = []
 
 
     def require(condition, message):
@@ -311,6 +313,16 @@ def main():
 
         event.listen(runtime, "commit", reject_commit)
 
+        def record_database_error(context):
+            state = getattr(
+                context.original_exception, "sqlstate", None
+            )
+            sqlstates.append(state)
+
+        event.listen(
+            runtime, "handle_error", record_database_error
+        )
+
         try:
             with patch.object(
                 suppliers, "tenant_session",
@@ -343,10 +355,20 @@ def main():
                     ),
                 ]
 
+                cases.append((
+                    "Archive",
+                    lambda: suppliers.archive_supplier(
+                        SUPPLIER,
+                        SupplierArchive(version=4),
+                        actor,
+                    ),
+                ))
+
                 from fastapi import HTTPException
 
                 for label, operation in cases:
                     previous = len(injections)
+                    previous_errors = len(sqlstates)
 
                     try:
                         operation()
@@ -369,6 +391,11 @@ def main():
                         )
 
                     require(
+                        sqlstates[previous_errors:] == ["23502"],
+                        f"{label}: actual PostgreSQL NOT NULL rejection",
+                    )
+
+                    require(
                         snapshot(admin) == before,
                         f"{label}: all five table snapshots unchanged",
                     )
@@ -376,12 +403,15 @@ def main():
         finally:
             event.remove(runtime, "commit", reject_commit)
             event.remove(
+                runtime, "handle_error", record_database_error
+            )
+            event.remove(
                 runtime, "before_cursor_execute", fail_audit
             )
 
         require(
-            len(injections) == 2,
-            "Both production audit insertion paths exercised",
+            len(injections) == 3,
+            "Three production audit insertion paths exercised",
         )
 
         require(
@@ -394,7 +424,20 @@ def main():
     exit_code = 1
 
     try:
+        from tests.m1.rev005_source_provenance import (
+            capture_source_provenance,
+        )
+
+        provenance = capture_source_provenance()
+        lines.extend(provenance)
+
         run()
+
+        require(
+            capture_source_provenance() == provenance,
+            "Source provenance unchanged during execution",
+        )
+
         exit_code = 0
 
     except (Exception, KeyboardInterrupt) as exc:

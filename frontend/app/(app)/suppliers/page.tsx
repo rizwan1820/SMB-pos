@@ -154,7 +154,7 @@ export default function SuppliersPage() {
   const [search, setSearch] = useState("")
   const [categoryFilter, setCategoryFilter] = useState("")
   const [statusFilter, setStatusFilter] = useState<
-    "" | "active" | "archived"
+    "" | "active" | "inactive" | "archived"
   >("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [sortBy, setSortBy] = useState<SupplierSortField>("name")
@@ -559,7 +559,8 @@ export default function SuppliersPage() {
       suppliersQuery.isPlaceholderData ||
       search.trim() !== debouncedSearch ||
       !current ||
-      current.status !== "active" ||
+      !["active", "inactive"].includes(current.status) ||
+      current.status !== target.status ||
       current.version !== target.version
     ) {
       setSupplierToArchive(null)
@@ -814,12 +815,13 @@ export default function SuppliersPage() {
               onChange={(event) => {
                 setPage(0)
                 setStatusFilter(
-                  event.target.value as "" | "active" | "archived"
+                  event.target.value as "" | "active" | "inactive" | "archived"
                 )
               }}
             >
               <option value="">All statuses</option>
               <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
               <option value="archived">Archived</option>
             </NativeSelect>
 
@@ -872,7 +874,7 @@ export default function SuppliersPage() {
                 !archiveLock.current &&
                 !archiveRefreshLock.current &&
                 !archiveRefreshRequiredRef.current &&
-                supplier.status === "active"
+                ["active", "inactive"].includes(supplier.status)
               ) {
                 setSupplierToArchive(supplier)
               }

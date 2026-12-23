@@ -31,3 +31,22 @@ it.each([0, 2147483647, 2.5])("rejects invalid/overflow version %s before dispat
   await expect(reactivateSupplier({ ...original, version })).rejects.toThrow()
   expect(sessionFetch).not.toHaveBeenCalled()
 })
+
+it("reactivates a historical inactive supplier", async () => {
+  vi.mocked(sessionFetch).mockResolvedValue(
+    new Response(JSON.stringify(confirmed))
+  )
+  expect(await reactivateSupplier({
+    ...original, status: "inactive",
+  })).toEqual(confirmed)
+  expect(sessionFetch).toHaveBeenCalledTimes(1)
+})
+
+it("rejects an inactive response as successful reactivation", async () => {
+  vi.mocked(sessionFetch).mockResolvedValue(
+    new Response(JSON.stringify({ ...confirmed, status: "inactive" }))
+  )
+  await expect(reactivateSupplier({
+    ...original, status: "inactive",
+  })).rejects.toThrow("could not be verified")
+})

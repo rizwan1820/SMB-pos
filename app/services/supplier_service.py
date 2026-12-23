@@ -52,10 +52,10 @@ def get_suppliers_in_transaction(
         db, current_user, "suppliers.read"
     )
 
-    if status not in (None, "active", "archived"):
+    if status not in (None, "active", "inactive", "archived"):
         raise HTTPException(422, "Invalid supplier status")
 
-    if active_only and status == "archived":
+    if active_only and status not in (None, "active"):
         raise HTTPException(422, "Conflicting supplier status filters")
 
     search = (search or "").strip()
@@ -509,7 +509,8 @@ def reactivate_supplier_in_transaction(
 
     validate_supplier_version(row, payload.version)
 
-    if row.status == "archived":
+    if row.status in ("inactive", "archived"):
+        previous_status = row.status
         previous_version = row.version
         increment_supplier_version(row)
         row.status = "active"
@@ -518,7 +519,7 @@ def reactivate_supplier_in_transaction(
         audit_admin(
             db, actor, "supplier.reactivated", row.id,
             {
-                "previous_status": "archived",
+                "previous_status": previous_status,
                 "status": row.status,
                 "previous_version": previous_version,
                 "version": row.version,

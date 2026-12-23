@@ -342,6 +342,23 @@ def main():
             failed = True
             message = safe_error(exc)
 
+            if isinstance(exc, RuntimeError):
+                known_failures = {
+                    "Database is not empty: businesses",
+                    "Database is not empty: profiles",
+                    "Database is not empty: roles",
+                    "Database is not empty: suppliers",
+                    "Database is not empty: supplier_code_counters",
+                    "Database is not empty: master_data_requests",
+                    "Unexpected revision",
+                    "Database identity mismatch",
+                    "Unsafe runtime role",
+                    "Unsafe runtime privileges",
+                }
+
+                if str(exc) in known_failures:
+                    message += ": " + str(exc)
+
             for secret in (admin_password, runtime_password):
                 if secret:
                     message = message.replace(secret, "[REDACTED]")

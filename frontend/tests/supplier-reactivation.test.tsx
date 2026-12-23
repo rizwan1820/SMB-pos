@@ -89,3 +89,18 @@ it("keeps confirmed writes distinct from refresh failures", async () => {
   expect(document.body.textContent).toContain("Supplier reactivated, but refresh failed")
   expect(state.mutate).toHaveBeenCalledTimes(1)
 })
+
+it("requires confirmation for inactive supplier reactivation", async () => {
+  const inactive = { ...supplier, status: "inactive" }
+  await render(true, true, inactive)
+  await click("Reactivate")
+  expect(state.mutate).not.toHaveBeenCalled()
+  await click("Confirm reactivation")
+  expect(state.mutate).toHaveBeenCalledExactlyOnceWith(inactive)
+})
+
+it("hides inactive reactivation without permission", async () => {
+  await render(false, true, { ...supplier, status: "inactive" })
+  expect(button("Reactivate")).toBeUndefined()
+  expect(state.mutate).not.toHaveBeenCalled()
+})

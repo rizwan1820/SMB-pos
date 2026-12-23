@@ -120,6 +120,31 @@ class SupplierListingTests(unittest.TestCase):
             self.listing(category_id=uuid4()), []
         )
 
+    def test_historical_inactive_supplier_filtering(self):
+        self.db.add(Supplier(
+            business_id=self.actor.business_id,
+            name="Historical inactive supplier",
+            status="inactive",
+        ))
+        self.db.add(Supplier(
+            business_id=uuid4(),
+            name="Foreign inactive supplier",
+            status="inactive",
+        ))
+        self.db.commit()
+
+        rows = self.listing(status="inactive")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "inactive")
+        self.assertEqual(rows[0]["name"], "Historical inactive supplier")
+        self.assertEqual(len(self.listing()), 3)
+        self.assertEqual(len(self.listing(active_only=True)), 1)
+
+        with self.assertRaises(HTTPException) as error:
+            self.listing(active_only=True, status="inactive")
+
+        self.assertEqual(error.exception.status_code, 422)
+
     def test_status_filter(self):
         self.assertEqual(
             len(self.listing(status="active")), 1

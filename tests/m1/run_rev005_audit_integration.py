@@ -61,7 +61,7 @@ def main():
             URL.create(
                 "postgresql+psycopg",
                 username=role,
-                password=getpass(f"{role} password: "),
+                password=secure_password(f"{role} password: "),
                 host="127.0.0.1",
                 port=55433,
                 database=DATABASE,

@@ -75,6 +75,55 @@ class SupplierAuditTests(unittest.TestCase):
             key or uuid4(),
         )
 
+    def test_inactive_supplier_reactivation_audit(self):
+        row = self.create_supplier(name="Historical inactive supplier")
+        row.status = "inactive"
+        self.db.flush()
+        original_code = row.supplier_code
+
+        suppliers.reactivate_supplier_in_transaction(
+            self.db, row.id,
+            SupplierReactivate(version=1), self.actor,
+        )
+
+        self.db.commit()
+        events = self.events()
+
+        self.assertEqual(len(events), 2)
+        event = events[-1]
+
+        self.assertEqual(event["action"], "supplier.reactivated")
+        self.assertEqual(event["target_id"], str(row.id))
+        self.assertEqual(event["business_id"], str(self.actor.business_id))
+        self.assertEqual(event["actor_id"], str(self.actor.id))
+        self.assertEqual(event["details"]["previous_status"], "inactive")
+        self.assertEqual(event["details"]["status"], "active")
+        self.assertEqual(event["details"]["version"], 2)
+        self.assertEqual(row.supplier_code, original_code)
+
+    def test_inactive_supplier_archive_audit(self):
+        row = self.create_supplier(name="Historical inactive supplier")
+        row.status = "inactive"
+        self.db.flush()
+        original_code = row.supplier_code
+
+        suppliers.archive_supplier_in_transaction(
+            self.db, row.id,
+            SupplierArchive(version=1), self.actor,
+        )
+
+        self.db.commit()
+        events = self.events()
+
+        self.assertEqual(len(events), 2)
+        event = events[-1]
+
+        self.assertEqual(event["action"], "supplier.archived")
+        self.assertEqual(event["target_id"], str(row.id))
+        self.assertEqual(event["details"]["status"], "archived")
+        self.assertEqual(event["details"]["version"], 2)
+        self.assertEqual(row.supplier_code, original_code)
+
     def test_all_seven_events(self):
         category = self.create_category()
 

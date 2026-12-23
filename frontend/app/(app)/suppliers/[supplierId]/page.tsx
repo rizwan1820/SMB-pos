@@ -456,6 +456,13 @@ export default function SupplierProfilePage() {
             ) : null}
           </div>
 
+          {supplier.status === "inactive" && (
+            <Feedback>
+              This supplier is inactive. Historical information remains available.
+              Reactivation is required before editing or new transactions.
+            </Feedback>
+          )}
+
           {supplier.status === "archived" && (
             <Feedback>
               This supplier is archived. Historical information remains available.

@@ -596,7 +596,9 @@ def security_snapshot(database):
                    relrowsecurity,relforcerowsecurity,
                    coalesce((
             SELECT string_agg(entry::text, ',' ORDER BY entry::text)
-            FROM unnest(relacl) AS acl(entry)
+            FROM unnest(
+                coalesce(relacl, acldefault('r', relowner))
+            ) AS acl(entry)
         ),'')
             FROM pg_class
             WHERE relnamespace='public'::regnamespace
@@ -657,7 +659,9 @@ def security_snapshot(database):
                    pg_get_userbyid(proowner),prosecdef,
                    coalesce((
             SELECT string_agg(entry::text, ',' ORDER BY entry::text)
-            FROM unnest(proacl) AS acl(entry)
+            FROM unnest(
+                coalesce(proacl, acldefault('f', proowner))
+            ) AS acl(entry)
         ),''),
                    pg_get_functiondef(oid)
             FROM pg_proc
@@ -763,11 +767,36 @@ def verify_backup_restore():
 
     require(before == after, "Restored table data mismatch")
 
+    mismatches = []
+
     for name in security_before:
-        require(
-            security_before[name] == security_after[name],
-            f"Restored security/schema mismatch: {name}",
+        expected = security_before[name]
+        actual = security_after[name]
+
+        if expected == actual:
+            continue
+
+        mismatches.append(name)
+
+        expected_rows = {repr(row) for row in expected}
+        actual_rows = {repr(row) for row in actual}
+
+        print(
+            f"SECURITY MISMATCH: {name}",
+            flush=True,
         )
+
+        for row in sorted(expected_rows - actual_rows):
+            print(f"SOURCE ONLY: {row}", flush=True)
+
+        for row in sorted(actual_rows - expected_rows):
+            print(f"RESTORED ONLY: {row}", flush=True)
+
+    require(
+        not mismatches,
+        "Restored security/schema mismatch: "
+        + ", ".join(mismatches),
+    )
 
     verify_runtime("m0_restore")
 

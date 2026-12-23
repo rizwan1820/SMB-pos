@@ -1,4 +1,4 @@
-﻿"""Restricted local REV-005 migration verification."""
+"""Restricted local REV-005 migration verification."""
 
 import os
 from sqlalchemy.engine import make_url

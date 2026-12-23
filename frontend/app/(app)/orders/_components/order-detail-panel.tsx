@@ -1,47 +1,41 @@
 "use client"
 
-import { FileText, Loader2 } from "lucide-react"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { LoadingState } from "@/components/ui/skeleton"
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
+import { FileText, } from "lucide-react"
 import Link from "next/link"
 
 import { buttonVariants } from "@/components/ui/button"
-import {
-  formatDateTime,
-  formatMoney,
-  shortOrderId,
-} from "@/app/(app)/orders/_lib/order-api"
+import { formatDateTime, shortOrderId } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderDetail } from "@/app/(app)/orders/_lib/order-types"
 
 type OrderDetailPanelProps = {
   order: OrderDetail | null
-  customerNameById: Map<string, string>
-  productNameById: Map<string, string>
   loading: boolean
   error: string | null
 }
 
 export function OrderDetailPanel({
   order,
-  customerNameById,
-  productNameById,
   loading,
   error,
 }: OrderDetailPanelProps) {
+  const formatMoney = useMoneyFormatter()
   if (loading) {
     return (
       <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
-        <span className="inline-flex items-center gap-2">
-          <Loader2 className="size-4 animate-spin" />
-          Loading order detail...
-        </span>
+        <LoadingState label="Loading order detail..." />
       </div>
     )
   }
 
   if (error) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-        {error}
-      </div>
+      <Feedback>{error}</Feedback>
     )
   }
 
@@ -66,7 +60,7 @@ export function OrderDetailPanel({
           </p>
           <p className="mt-2 text-sm">
             {order.customer_id
-              ? customerNameById.get(order.customer_id) ?? "Customer"
+              ? order.customer_name ?? "Customer"
               : "Walk-in"}
           </p>
         </div>
@@ -93,7 +87,7 @@ export function OrderDetailPanel({
 
       <div className="overflow-hidden rounded-lg border">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
+          <Table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -108,7 +102,7 @@ export function OrderDetailPanel({
               {order.items.map((item) => (
                 <tr key={item.id} className="bg-card">
                   <td className="px-4 py-3">
-                    {productNameById.get(item.product_id) ?? "Product"}
+                    {item.product_name ?? "Product"}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {item.quantity}
@@ -128,7 +122,7 @@ export function OrderDetailPanel({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       </div>
 

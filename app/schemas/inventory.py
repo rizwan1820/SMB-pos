@@ -1,20 +1,29 @@
+from datetime import date
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.schemas.stock_quantity import StockQuantity
 
 
-class OpeningStockCreate(BaseModel):
+class OpeningStockPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    quantity: StockQuantity
+    opening_unit_cost: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    effective_date: date
+    reference: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=10000)
+
+
+class OpeningStockCreate(OpeningStockPayload):
     product_id: UUID
-    quantity: Decimal = Field(gt=0)
-    reference: str | None = None
-    notes: str | None = None
 
 
 class StockReceiveCreate(BaseModel):
     product_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     reference: str | None = None
     notes: str | None = None
 
@@ -27,7 +36,7 @@ class StockAdjustmentCreate(BaseModel):
         "damaged",
         "lost",
     ]
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
     reference: str | None = None
     notes: str | None = None
 

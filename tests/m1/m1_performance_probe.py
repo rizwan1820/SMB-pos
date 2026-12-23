@@ -5,6 +5,7 @@ API timings use in-process ASGI, NOT browser/network/navigation measurements.
 """
 
 import argparse
+import base64
 from collections import defaultdict
 from contextlib import ExitStack, contextmanager
 import getpass
@@ -16,7 +17,7 @@ from time import perf_counter
 from unittest.mock import patch
 from uuid import UUID
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 
 from app.database.m0_test_guard import PROJECT_URL, load_test_settings, verify_connection
 
@@ -60,8 +61,8 @@ def main():
     parser.add_argument("--database-only", action="store_true")
     parser.add_argument("--login-me-count", type=int, choices=(1, 2), default=2)
     args = parser.parse_args()
-    if not 10 <= args.samples <= 20:
-        raise RuntimeError("Use 10 to 20 warm samples")
+    if not 10 <= args.samples <= 30:
+        raise RuntimeError("Use 10 to 30 warm samples")
     PROBE_STAGE = "test-project guard"
     settings = load_test_settings()
     runtime_url = settings["M0_TEST_RUNTIME_DATABASE_URL"]
@@ -83,7 +84,11 @@ def main():
     PROBE_STAGE = "guarded application imports"
     from app.auth import supabase_auth
     from app.auth.actor import resolve_actor
+    from app.auth.session_revocation import require_active_app_session
     from app.database.connection import engine, SessionLocal
+    from app.database.tenant_context import bind_verified_actor
+    from app.models.app_session import AppSession
+    from app.models.profile import Profile
     from tests.m1.link_test_profiles import ACCOUNTS
     from supabase_auth._sync.gotrue_base_api import SyncGoTrueBaseAPI
 
@@ -126,12 +131,42 @@ def main():
                 timings.operation = "actor"
                 with timings.span("total"):
                     with SessionLocal() as db:
+                        bind_verified_actor(db, ACCOUNTS[0][0])
                         actor = resolve_actor(db, ACCOUNTS[0][0])
-                        if (actor.id, actor.business_id, actor.role_id) != (ACCOUNTS[0][0], ACCOUNTS[0][2], ACCOUNTS[0][3]):
+                        if (actor.id, actor.business_id) != (ACCOUNTS[0][0], ACCOUNTS[0][2]) or actor.role_id is None:
                             raise RuntimeError("Unexpected synthetic actor")
                 timings.operation = "construction_only_no_auth_network"
                 client = supabase_auth.new_auth_client()
                 client.auth.close()
+            # Compare the former two-query actor/session path with the combined
+            # query using an existing synthetic app session. No Auth call or write.
+            with SessionLocal() as db:
+                bind_verified_actor(db, ACCOUNTS[0][0])
+                actor = resolve_actor(db, ACCOUNTS[0][0])
+                session_id = db.execute(select(AppSession.session_id)
+                    .join(Profile, (Profile.id == AppSession.profile_id) &
+                          (Profile.business_id == AppSession.business_id))
+                    .where(AppSession.profile_id == actor.id,
+                           AppSession.epoch == Profile.session_epoch).limit(1)).scalar_one_or_none()
+            if session_id is not None:
+                payload = base64.urlsafe_b64encode(json.dumps({"session_id": str(session_id)}).encode()).decode().rstrip("=")
+                synthetic_token = f"header.{payload}.diagnostic"
+                for index in range(args.samples):
+                    for operation in (("auth_db_before", "auth_db_after") if index % 2 == 0 else
+                                      ("auth_db_after", "auth_db_before")):
+                        timings.phase, timings.operation = "warm", operation
+                        with timings.span("total"):
+                            with SessionLocal() as db:
+                                bind_verified_actor(db, actor.id)
+                                if operation == "auth_db_before":
+                                    resolved = resolve_actor(db, actor.id)
+                                    require_active_app_session(db, synthetic_token, resolved)
+                                else:
+                                    resolved = resolve_actor(db, actor.id, session_id=session_id)
+                                if resolved.id != actor.id:
+                                    raise RuntimeError("Unexpected session actor")
+            else:
+                print("NOT RUN: no current synthetic app session for DB-path comparison")
             PROBE_STAGE = "read-only query execution plans"
             timings.phase, timings.operation = "diagnostic", "query_plans"
             with engine.connect() as conn:

@@ -34,18 +34,6 @@ async function fetchJson<T>(endpoint: string, init?: RequestInit): Promise<T> {
   return response.json()
 }
 
-export function formatMoney(value: string | number) {
-  const amount = Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "$0.00"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
-}
 
 export function formatDateTime(value: string) {
   const date = new Date(value)
@@ -64,18 +52,10 @@ export function shortOrderId(orderId: string) {
   return orderId.slice(0, 8)
 }
 
-export async function getOrders() {
-  return fetchJson<OrderSummary[]>("/orders")
+export async function getOrders(page: number) {
+  return fetchJson<OrderSummary[]>(`/orders?limit=25&offset=${page * 25}`)
 }
 
 export async function getOrder(orderId: string) {
   return fetchJson<OrderDetail>(`/orders/${orderId}`)
-}
-
-export async function getOrderProducts() {
-  return fetchJson<Product[]>("/products")
-}
-
-export async function getOrderCustomers() {
-  return fetchJson<Customer[]>("/customers")
 }

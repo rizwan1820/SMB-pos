@@ -1,5 +1,7 @@
 "use client"
 
+import { Table } from "@/components/ui/table"
+
 import type { ReactNode } from "react"
 
 import {
@@ -40,7 +42,7 @@ export function ReportTable<T>({
       <CardContent>
         <div className="overflow-hidden rounded-lg border">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <Table className="w-full min-w-[680px] text-left text-sm">
               <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                 <tr>
                   {columns.map((column) => (
@@ -80,7 +82,7 @@ export function ReportTable<T>({
                   ))
                 )}
               </tbody>
-            </table>
+            </Table>
           </div>
         </div>
       </CardContent>

@@ -1,4 +1,5 @@
 from app.database.connection import SessionLocal
+from app.database.tenant_context import tenant_session
 from app.models.business import Business
 from app.models.profile import Profile
 from app.models.role import Role
@@ -15,6 +16,7 @@ def business_settings_response(business):
         "phone": business.phone,
         "email": business.email,
         "currency": business.currency,
+        "timezone": business.timezone,
         "default_tax_rate": business.default_tax_rate,
         "tax_label": business.tax_label,
         "invoice_prefix": business.invoice_prefix,
@@ -24,6 +26,7 @@ def business_settings_response(business):
 
 
 def create_business(business):
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
     db = SessionLocal()
 
     try:
@@ -59,12 +62,14 @@ def business_response(business):
         "phone": business.phone,
         "email": business.email,
         "currency": business.currency,
+        "timezone": business.timezone,
         "created_at": business.created_at,
         "updated_at": business.updated_at,
     }
 
 
 def get_businesses():
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
     db = SessionLocal()
 
     try:
@@ -81,6 +86,7 @@ def get_businesses():
 
 
 def get_business(business_id):
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
     db = SessionLocal()
 
     try:
@@ -99,6 +105,7 @@ def get_business(business_id):
 
 
 def update_business_status(business_id, status_update):
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
     db = SessionLocal()
 
     try:
@@ -130,6 +137,7 @@ def update_business_status(business_id, status_update):
 
 
 def get_business_users(business_id):
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
     db = SessionLocal()
 
     try:
@@ -171,7 +179,7 @@ def get_business_users(business_id):
 
 
 def get_business_settings(current_user):
-    db = SessionLocal()
+    db = tenant_session(current_user)
 
     try:
         business = db.get(Business, current_user.business_id)
@@ -189,7 +197,8 @@ def get_business_settings(current_user):
 
 
 def update_business_settings(settings, current_user):
-    db = SessionLocal()
+    raise HTTPException(status_code=403, detail="Business settings update pending approved permission policy")
+    db = tenant_session(current_user)
 
     try:
         business = (

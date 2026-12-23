@@ -44,18 +44,6 @@ export function toNumber(value: MoneyValue) {
   return Number.isNaN(amount) ? 0 : amount
 }
 
-export function formatMoney(value: MoneyValue | null) {
-  const amount = value === null ? Number.NaN : Number(value)
-
-  if (Number.isNaN(amount)) {
-    return "$0.00"
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount)
-}
 
 export function formatDateTime(value: string) {
   const date = new Date(value)
@@ -74,20 +62,17 @@ export function shortId(id: string) {
   return id.slice(0, 8)
 }
 
-export function getOrders() {
-  return fetchJson<OrderSummary[]>("/orders")
+export function getOrders(page: number) {
+  return fetchJson<OrderSummary[]>(`/orders?limit=25&offset=${page * 25}`)
 }
 
 export function getOrder(orderId: string) {
   return fetchJson<OrderDetail>(`/orders/${orderId}`)
 }
 
-export function getProducts() {
-  return fetchJson<Product[]>("/products")
-}
 
-export function getReturns() {
-  return fetchJson<ReturnSummary[]>("/returns")
+export function getReturns(page: number) {
+  return fetchJson<ReturnSummary[]>(`/returns?limit=25&offset=${page * 25}`)
 }
 
 export function getReturn(returnId: string) {

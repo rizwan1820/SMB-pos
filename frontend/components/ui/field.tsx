@@ -1,11 +1,37 @@
 "use client"
 
-import { useMemo } from "react"
+import { useId, useMemo, useState } from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+
+// Native constraints remain the authority for client-side validation; API/domain
+// errors stay with the caller. Keep the draft value owned by the existing form.
+export function useControlValidation<T extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+  props: { id?: string; "aria-describedby"?: string; "aria-invalid"?: React.AriaAttributes["aria-invalid"] },
+  onInvalid?: React.FormEventHandler<T>, onChange?: React.ChangeEventHandler<T>,
+) {
+  const generatedId = useId()
+  const errorId = `${props.id || generatedId}-error`
+  const [error, setError] = useState("")
+  return {
+    controlProps: {
+      "aria-invalid": props["aria-invalid"] || (error ? true : undefined),
+      "aria-describedby": [props["aria-describedby"], error ? errorId : ""].filter(Boolean).join(" ") || undefined,
+      onInvalid: (event: React.FormEvent<T>) => {
+        setError(event.currentTarget.validationMessage)
+        onInvalid?.(event)
+      },
+      onChange: (event: React.ChangeEvent<T>) => {
+        if (error) setError(event.currentTarget.validity.valid ? "" : event.currentTarget.validationMessage)
+        onChange?.(event)
+      },
+    },
+    errorElement: error ? <span id={errorId} role="alert" className="mt-1 block text-sm text-destructive">{error}</span> : null,
+  }
+}
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (

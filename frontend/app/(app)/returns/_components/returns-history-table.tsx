@@ -1,12 +1,12 @@
 "use client"
 
-import { Loader2 } from "lucide-react"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { LoadingState } from "@/components/ui/skeleton"
 
-import {
-  formatDateTime,
-  formatMoney,
-  shortId,
-} from "@/app/(app)/returns/_lib/return-api"
+import { Table } from "@/components/ui/table"
+
+
+import { formatDateTime, shortId } from "@/app/(app)/returns/_lib/return-api"
 import type { ReturnSummary } from "@/app/(app)/returns/_lib/return-types"
 
 type ReturnsHistoryTableProps = {
@@ -22,10 +22,11 @@ export function ReturnsHistoryTable({
   loading,
   onSelectReturn,
 }: ReturnsHistoryTableProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] text-left text-sm">
+        <Table className="w-full min-w-[920px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Return</th>
@@ -45,10 +46,7 @@ export function ReturnsHistoryTable({
                   colSpan={8}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading returns...
-                  </span>
+                  <LoadingState label="Loading returns..." />
                 </td>
               </tr>
             ) : returns.length === 0 ? (
@@ -99,7 +97,7 @@ export function ReturnsHistoryTable({
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

@@ -1,7 +1,10 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 import { useQueryClient } from "@tanstack/react-query"
-import { FormEvent, useEffect, useState } from "react"
+import { FormEvent, useState } from "react"
 
 import {
   Card,
@@ -20,21 +23,16 @@ import { StockReceiptHistoryTable } from "@/app/(app)/inventory/receipts/_compon
 import {
   createStockReceipt,
   formatMoney,
-  getReceiptProducts,
-  getReceiptSuppliers,
   getStockReceipt,
-  getStockReceipts,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-api"
 import {
   emptyReceiptForm,
-  ProductOption,
   StockReceiptDetail,
   StockReceiptFormState,
   StockReceiptListItem,
-  SupplierOption,
   todayDate,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-types"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 
 function freshReceiptForm(): StockReceiptFormState {
   return {
@@ -46,75 +44,24 @@ function freshReceiptForm(): StockReceiptFormState {
 
 export default function StockReceiptsPage() {
   const queryClient = useQueryClient()
-  const [suppliers, setSuppliers] = useState<SupplierOption[]>([])
-  const [products, setProducts] = useState<ProductOption[]>([])
-  const [receipts, setReceipts] = useState<StockReceiptListItem[]>([])
+  const [page, setPage] = useState(0)
   const [selectedReceiptId, setSelectedReceiptId] = useState<string | null>(
     null
   )
   const [selectedReceipt, setSelectedReceipt] =
     useState<StockReceiptDetail | null>(null)
   const [form, setForm] = useState<StockReceiptFormState>(freshReceiptForm)
-  const [currency, setCurrency] = useState("USD")
-  const [loadingInitial, setLoadingInitial] = useState(true)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
-  async function loadReceipts() {
-    const receiptData = await getStockReceipts()
-
-    setReceipts(receiptData)
-  }
-
-  useEffect(() => {
-    let active = true
-
-    async function loadInitialData() {
-      setLoadingInitial(true)
-      setError(null)
-
-      try {
-        const [supplierData, productData, receiptData, settings] =
-          await Promise.all([
-            getReceiptSuppliers(),
-            getReceiptProducts(),
-            getStockReceipts(),
-            getBusinessSettings(),
-          ])
-
-        if (!active) {
-          return
-        }
-
-        setSuppliers(supplierData)
-        setProducts(productData)
-        setReceipts(receiptData)
-        setCurrency(settings.currency || "USD")
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load stock receipts."
-          )
-        }
-      } finally {
-        if (active) {
-          setLoadingInitial(false)
-        }
-      }
-    }
-
-    loadInitialData()
-
-    return () => {
-      active = false
-    }
-  }, [])
+  const history = usePagedCollection<StockReceiptListItem>({ path: "/inventory/receipts", queryKey: ["inventory", "receipts"], page: page, setPage: setPage, sort: "receipt_date" })
+  const receipts = history.items
+  const { currency } = useWorkspaceIdentity()
+  const loadingInitial = history.isLoading
+  const error = history.error?.message
 
   async function viewReceipt(receipt: StockReceiptListItem) {
     setSelectedReceiptId(receipt.id)
@@ -160,7 +107,7 @@ export default function StockReceiptsPage() {
         `Receipt completed for ${formatMoney(receipt.total_cost, currency)}.`
       )
       setForm(freshReceiptForm())
-      await loadReceipts()
+      setPage(0)
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["inventory"] }),
         queryClient.invalidateQueries({ queryKey: ["reports"] }),
@@ -190,9 +137,7 @@ export default function StockReceiptsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {success ? (
@@ -212,8 +157,6 @@ export default function StockReceiptsPage() {
             </CardHeader>
             <CardContent>
               <StockReceiptForm
-                suppliers={suppliers}
-                products={products}
                 form={form}
                 currency={currency}
                 submitting={submitting}
@@ -236,6 +179,7 @@ export default function StockReceiptsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <CollectionFilters collection={history} sorts={{ receipt_date: "Date", supplier_name: "Supplier", total_cost: "Total" }} />
               <StockReceiptHistoryTable
                 receipts={receipts}
                 selectedReceiptId={selectedReceiptId}
@@ -243,6 +187,7 @@ export default function StockReceiptsPage() {
                 currency={currency}
                 onView={viewReceipt}
               />
+            {history.pager}
             </CardContent>
           </Card>
         </div>

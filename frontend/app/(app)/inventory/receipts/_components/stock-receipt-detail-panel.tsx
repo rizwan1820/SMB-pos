@@ -1,6 +1,12 @@
 "use client"
 
-import { Loader2, PackageSearch } from "lucide-react"
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
+import { PackageSearch } from "lucide-react"
 
 import {
   formatDate,
@@ -25,18 +31,13 @@ export function StockReceiptDetailPanel({
 }: StockReceiptDetailPanelProps) {
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
-        Loading receipt detail...
-      </div>
+      <LoadingState label="Loading receipt detail..." />
     )
   }
 
   if (error) {
     return (
-      <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-        {error}
-      </div>
+      <Feedback>{error}</Feedback>
     )
   }
 
@@ -85,7 +86,7 @@ export function StockReceiptDetailPanel({
       ) : null}
 
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[620px] text-left text-sm">
+        <Table className="w-full min-w-[620px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-3 py-3 font-medium">Product</th>
@@ -114,7 +115,7 @@ export function StockReceiptDetailPanel({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       <div className="flex justify-end">

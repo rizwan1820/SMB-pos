@@ -1,4 +1,10 @@
 "use client"
+
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
 import { sessionFetch } from "@/components/session-cache"
 
 import { FormEvent, useEffect, useState } from "react"
@@ -217,9 +223,7 @@ export default function AdminBusinessesPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {success ? (
@@ -248,7 +252,7 @@ export default function AdminBusinessesPage() {
             </form>
 
             <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[720px] text-left text-sm">
+              <Table className="w-full min-w-[720px] text-left text-sm">
                 <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Name</th>
@@ -260,9 +264,7 @@ export default function AdminBusinessesPage() {
                 <tbody className="divide-y">
                   {loading ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center">
-                        Loading businesses...
-                      </td>
+                      <td colSpan={4} className="px-4 py-10 text-center"><LoadingState label="Loading businesses..." /></td>
                     </tr>
                   ) : businesses.length === 0 ? (
                     <tr>
@@ -328,7 +330,7 @@ export default function AdminBusinessesPage() {
                     ))
                   )}
                 </tbody>
-              </table>
+              </Table>
             </div>
           </CardContent>
         </Card>
@@ -340,10 +342,7 @@ export default function AdminBusinessesPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {detailLoading ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Loading detail...
-              </div>
+              <LoadingState label="Loading detail..." />
             ) : selectedBusiness ? (
               <>
                 <div className="rounded-lg border p-4">
@@ -356,7 +355,7 @@ export default function AdminBusinessesPage() {
                   </p>
                 </div>
                 <div className="overflow-hidden rounded-lg border">
-                  <table className="w-full text-left text-sm">
+                  <Table className="w-full text-left text-sm">
                     <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                       <tr>
                         <th className="px-3 py-2 font-medium">User</th>
@@ -383,7 +382,7 @@ export default function AdminBusinessesPage() {
                         ))
                       )}
                     </tbody>
-                  </table>
+                  </Table>
                 </div>
               </>
             ) : (

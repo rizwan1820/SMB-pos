@@ -1,22 +1,25 @@
 "use client"
 
-import { FormEvent } from "react"
-import { Loader2, Plus, Trash2 } from "lucide-react"
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
+import { quantityMessage, stockThousandths } from "@/components/stock-quantity"
+import { PartyPicker } from "@/components/ui/party-picker"
+import { ProductSelector, type Option } from "@/app/(app)/inventory/_components/product-selector"
+import { FormEvent, useState } from "react"
+import { Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatMoney } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-api"
 import type {
-  ProductOption,
   StockReceiptFormState,
-  SupplierOption,
 } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-types"
 import { emptyReceiptItem } from "@/app/(app)/inventory/receipts/_lib/stock-receipt-types"
 
 type StockReceiptFormProps = {
-  suppliers: SupplierOption[]
-  products: ProductOption[]
   form: StockReceiptFormState
   currency: string
   submitting: boolean
@@ -71,8 +74,8 @@ export function validateReceiptForm(form: StockReceiptFormState) {
 
     selectedProducts.add(item.product_id)
 
-    if (Number(item.quantity) <= 0) {
-      return `Quantity must be greater than 0 on line ${lineNumber}.`
+    if (stockThousandths(item.quantity) === null) {
+      return `Line ${lineNumber}: ${quantityMessage}`
     }
 
     if (Number(item.unit_cost) < 0 || item.unit_cost === "") {
@@ -84,8 +87,6 @@ export function validateReceiptForm(form: StockReceiptFormState) {
 }
 
 export function StockReceiptForm({
-  suppliers,
-  products,
   form,
   currency,
   submitting,
@@ -93,6 +94,7 @@ export function StockReceiptForm({
   onFormChange,
   onSubmit,
 }: StockReceiptFormProps) {
+  const [selectedProducts, setSelectedProducts] = useState<Record<string, Option>>({})
   function updateItem(index: number, field: string, value: string) {
     onFormChange({
       ...form,
@@ -125,22 +127,8 @@ export function StockReceiptForm({
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="receipt-supplier">Supplier</Label>
-          <select
-            id="receipt-supplier"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            value={form.supplier_id}
-            onChange={(event) =>
-              onFormChange({ ...form, supplier_id: event.target.value })
-            }
-            required
-          >
-            <option value="">Select supplier</option>
-            {suppliers.map((supplier) => (
-              <option key={supplier.id} value={supplier.id}>
-                {supplier.name}
-              </option>
-            ))}
-          </select>
+          <PartyPicker kind="suppliers" id="receipt-supplier" value={form.supplier_id}
+            onChange={supplier_id => onFormChange({ ...form, supplier_id })} />
         </div>
 
         <div className="space-y-2">
@@ -182,7 +170,7 @@ export function StockReceiptForm({
       </div>
 
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[760px] text-sm">
+        <Table className="w-full min-w-[760px] text-sm">
           <thead className="bg-muted/60 text-left text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-3 py-3 font-medium">Product</th>
@@ -196,26 +184,17 @@ export function StockReceiptForm({
             {form.items.map((item, index) => (
               <tr key={index}>
                 <td className="px-3 py-3">
-                  <select
-                    className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                    value={item.product_id}
-                    onChange={(event) =>
-                      updateItem(index, "product_id", event.target.value)
-                    }
-                    required
-                  >
-                    <option value="">Select product</option>
-                    {products.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name} ({product.sku})
-                      </option>
-                    ))}
-                  </select>
+                  <ProductSelector required status="active" selected={selectedProducts[item.product_id] ?? null}
+                    onChange={product => {
+                      if (product) setSelectedProducts(old => ({ ...old, [product.id]: product }))
+                      updateItem(index, "product_id", product?.id ?? "")
+                    }} />
                 </td>
                 <td className="px-3 py-3">
                   <Input
                     type="number"
                     min="0.001"
+                    max="99999999999.999"
                     step="0.001"
                     value={item.quantity}
                     onChange={(event) =>
@@ -257,7 +236,7 @@ export function StockReceiptForm({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -275,16 +254,11 @@ export function StockReceiptForm({
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={submitting}>
-          {submitting ? (
-            <Loader2 className="animate-spin" aria-hidden="true" />
-          ) : null}
+        <Button type="submit" loading={submitting} loadingText="Saving...">
           Complete Receipt
         </Button>
       </div>

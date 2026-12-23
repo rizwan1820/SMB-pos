@@ -90,6 +90,7 @@ export type ReturnsReport = {
 }
 
 export type InventoryReport = {
+  total_products: number
   current_inventory: Array<{
     product_id: string
     name: string

@@ -1,6 +1,10 @@
 "use client"
 
-import { Eye, Loader2 } from "lucide-react"
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
+import { Eye, } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -27,7 +31,7 @@ export function StockReceiptHistoryTable({
 }: StockReceiptHistoryTableProps) {
   return (
     <div className="overflow-x-auto rounded-lg border">
-      <table className="w-full min-w-[820px] text-left text-sm">
+      <Table className="w-full min-w-[820px] text-left text-sm">
         <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
           <tr>
             <th className="px-4 py-3 font-medium">Receipt Date</th>
@@ -46,10 +50,7 @@ export function StockReceiptHistoryTable({
                 colSpan={7}
                 className="px-4 py-10 text-center text-muted-foreground"
               >
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="size-4 animate-spin" />
-                  Loading stock receipts...
-                </span>
+                <LoadingState label="Loading stock receipts..." />
               </td>
             </tr>
           ) : receipts.length === 0 ? (
@@ -97,7 +98,7 @@ export function StockReceiptHistoryTable({
             ))
           )}
         </tbody>
-      </table>
+      </Table>
     </div>
   )
 }

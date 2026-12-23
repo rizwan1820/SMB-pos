@@ -1,6 +1,15 @@
 "use client"
 
-import { Archive, Edit, Loader2 } from "lucide-react"
+import { SortableHeading } from "@/components/ui/sortable-heading"
+import type { SortOrder } from "@/lib/pagination"
+import type { SupplierSortField } from "../_lib/supplier-api"
+
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Table } from "@/components/ui/table"
+
+import { Archive, Loader2 } from "lucide-react"
+import Link from "next/link"
 
 import { Button } from "@/components/ui/button"
 import type { Supplier } from "@/app/(app)/suppliers/_lib/supplier-types"
@@ -8,30 +17,79 @@ import type { Supplier } from "@/app/(app)/suppliers/_lib/supplier-types"
 type SupplierTableProps = {
   suppliers: Supplier[]
   loading: boolean
+  sortBy: SupplierSortField
+  sortOrder: SortOrder
+  onSort: (field: SupplierSortField) => void
   archivingId: string | null
-  onEdit: (supplier: Supplier) => void
+  canArchive?: boolean
+  archiveDisabled?: boolean
+  renderReactivation?: (supplier: Supplier) => React.ReactNode
   onArchive: (supplier: Supplier) => void
 }
 
 export function SupplierTable({
   suppliers,
   loading,
+  sortBy,
+  sortOrder,
+  onSort,
   archivingId,
-  onEdit,
+  canArchive = false,
+  archiveDisabled = false,
   onArchive,
+  renderReactivation,
 }: SupplierTableProps) {
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-left text-sm">
+        <Table className="w-full min-w-[1000px] text-left text-sm">
           <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
             <tr>
-              <th className="px-4 py-3 font-medium">Name</th>
-              <th className="px-4 py-3 font-medium">Contact Person</th>
-              <th className="px-4 py-3 font-medium">Phone</th>
-              <th className="px-4 py-3 font-medium">Email</th>
-              <th className="px-4 py-3 font-medium">Notes</th>
-              <th className="px-4 py-3 font-medium">Status</th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Supplier Code
+              </th>
+              <SortableHeading
+                active={sortBy === "name"}
+                order={sortOrder}
+                onSort={() => onSort("name")}
+              >
+                Name
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "contact_person"}
+                order={sortOrder}
+                onSort={() => onSort("contact_person")}
+              >
+                Contact Person
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "phone"}
+                order={sortOrder}
+                onSort={() => onSort("phone")}
+              >
+                Phone
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "email"}
+                order={sortOrder}
+                onSort={() => onSort("email")}
+              >
+                Email
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "city"}
+                order={sortOrder}
+                onSort={() => onSort("city")}
+              >
+                City
+              </SortableHeading>
+              <SortableHeading
+                active={sortBy === "status"}
+                order={sortOrder}
+                onSort={() => onSort("status")}
+              >
+                Status
+              </SortableHeading>
               <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>
@@ -39,37 +97,44 @@ export function SupplierTable({
             {loading ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  <span className="inline-flex items-center gap-2">
-                    <Loader2 className="size-4 animate-spin" />
-                    Loading suppliers...
-                  </span>
+                  <LoadingState label="Loading suppliers..." />
                 </td>
               </tr>
             ) : suppliers.length === 0 ? (
               <tr>
                 <td
-                  colSpan={7}
+                  colSpan={8}
                   className="px-4 py-10 text-center text-muted-foreground"
                 >
-                  No suppliers have been added yet.
+                  No suppliers found.
                 </td>
               </tr>
             ) : (
               suppliers.map((supplier) => (
                 <tr key={supplier.id} className="bg-card">
-                  <td className="px-4 py-3 font-medium">{supplier.name}</td>
-                  <td className="px-4 py-3">{supplier.contact_person}</td>
+                  <td className="whitespace-nowrap px-4 py-3 font-medium tabular-nums">
+                    {supplier.supplier_code}
+                  </td>
+                  <td className="px-4 py-3 font-medium">
+                    <Link
+                      href={`/suppliers/${supplier.id}`}
+                      className="hover:underline underline-offset-4"
+                    >
+                      {supplier.name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">{supplier.contact_person || "-"}</td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {supplier.phone}
+                    {supplier.phone || "-"}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {supplier.email}
+                    {supplier.email || "-"}
                   </td>
                   <td className="max-w-52 truncate px-4 py-3 text-muted-foreground">
-                    {supplier.notes ?? "-"}
+                    {supplier.city || "-"}
                   </td>
                   <td className="px-4 py-3">
                     <span className="inline-flex rounded-md bg-muted px-2 py-1 text-xs font-medium capitalize text-muted-foreground">
@@ -78,21 +143,16 @@ export function SupplierTable({
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-2">
-                      <Button
-                        size="icon-sm"
-                        variant="outline"
-                        aria-label={`Edit ${supplier.name}`}
-                        onClick={() => onEdit(supplier)}
-                      >
-                        <Edit aria-hidden="true" />
-                      </Button>
+                      {renderReactivation?.(supplier)}
+                      {canArchive ? (
                       <Button
                         size="icon-sm"
                         variant="destructive"
                         aria-label={`Archive ${supplier.name}`}
                         disabled={
+                          archiveDisabled ||
                           supplier.status === "archived" ||
-                          archivingId === supplier.id
+                          Boolean(archivingId)
                         }
                         onClick={() => onArchive(supplier)}
                       >
@@ -102,13 +162,14 @@ export function SupplierTable({
                           <Archive aria-hidden="true" />
                         )}
                       </Button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>
               ))
             )}
           </tbody>
-        </table>
+        </Table>
       </div>
     </div>
   )

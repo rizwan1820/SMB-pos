@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
 from uuid import UUID
 
@@ -15,7 +15,7 @@ router = APIRouter()
 
 @router.get("/businesses")
 def get_businesses(current_user=Depends(require_platform_admin)):
-    return business_service.get_businesses()
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
 
 
 @router.post("/businesses")
@@ -23,7 +23,7 @@ def create_business(
     business: BusinessCreate,
     current_user=Depends(require_platform_admin),
 ):
-    return business_service.create_business(business)
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
 
 
 @router.get("/businesses/{business_id}")
@@ -31,7 +31,7 @@ def get_business(
     business_id: UUID,
     current_user=Depends(require_platform_admin),
 ):
-    return business_service.get_business(business_id)
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
 
 
 @router.patch("/businesses/{business_id}/status")
@@ -40,10 +40,7 @@ def update_business_status(
     status_update: BusinessStatusUpdate,
     current_user=Depends(require_platform_admin),
 ):
-    return business_service.update_business_status(
-        business_id,
-        status_update,
-    )
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
 
 
 @router.get("/businesses/{business_id}/users")
@@ -51,7 +48,7 @@ def get_business_users(
     business_id: UUID,
     current_user=Depends(require_platform_admin),
 ):
-    return business_service.get_business_users(business_id)
+    raise HTTPException(status_code=403, detail="Platform business access pending approved support policy")
 
 
 @router.get(
@@ -70,7 +67,4 @@ def update_business_settings(
     settings: BusinessSettingsUpdate,
     current_user=Depends(get_current_user),
 ):
-    return business_service.update_business_settings(
-        settings,
-        current_user,
-    )
+    raise HTTPException(status_code=403, detail="Business settings update pending approved permission policy")

@@ -1,9 +1,15 @@
 "use client"
 
+import { LoadingState } from "@/components/ui/skeleton"
+
+import { Feedback } from "@/components/ui/feedback"
+
+import { Table } from "@/components/ui/table"
+
 import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useEffect, useState } from "react"
-import { ArrowLeft, Loader2 } from "lucide-react"
+import { ArrowLeft, } from "lucide-react"
 
 import {
   Card,
@@ -12,16 +18,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { getCustomerProfile } from "@/app/(app)/customers/_lib/customer-api"
-import type { CustomerProfile } from "@/app/(app)/customers/_lib/customer-types"
-import { getBusinessSettings } from "@/app/(app)/settings/_lib/settings-api"
+import { getCustomerProfilePage } from "@/app/(app)/customers/_lib/customer-api"
+import { useQuery } from "@tanstack/react-query"
+import { DEFAULT_PAGE_SIZE, clampPage, type PageSize } from "@/lib/pagination"
+import { CollectionFilters } from "@/components/ui/paged-collection"
+import { CatalogPager } from "@/components/ui/catalog-pager"
+import { useWorkspaceIdentity } from "@/components/workspace-identity"
 
-function formatMoney(value: string | number, currency: string) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-  }).format(Number(value))
-}
+import { formatMoney } from "@/lib/currency"
 
 function formatDate(value: string | null) {
   if (!value) {
@@ -51,51 +55,35 @@ function label(value: string | null) {
 
 export default function CustomerProfilePage() {
   const params = useParams<{ customer_id: string }>()
-  const [profile, setProfile] = useState<CustomerProfile | null>(null)
-  const [currency, setCurrency] = useState("USD")
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
+  const [orderPage, setOrderPage] = useState(0)
+  const [returnPage, setReturnPage] = useState(0)
+  const [pageSize, setPageSize] = useState<PageSize>(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState("")
+  const [term, setTerm] = useState("")
+  const [sortBy, setSortBy] = useState("created_at")
+  const [sortOrder, setSortOrder] = useState("desc")
+  function resetPages() { setOrderPage(0); setReturnPage(0) }
   useEffect(() => {
-    let active = true
-
-    async function loadProfile() {
-      setLoading(true)
-      setError(null)
-
-      try {
-        const [profileData, settings] = await Promise.all([
-          getCustomerProfile(params.customer_id),
-          getBusinessSettings(),
-        ])
-
-        if (!active) {
-          return
-        }
-
-        setProfile(profileData)
-        setCurrency(settings.currency || "USD")
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load customer profile."
-          )
-        }
-      } finally {
-        if (active) {
-          setLoading(false)
-        }
-      }
-    }
-
-    loadProfile()
-
-    return () => {
-      active = false
-    }
-  }, [params.customer_id])
+    if (search.trim() === term) return
+    const timer = setTimeout(() => { setTerm(search.trim()); setOrderPage(0); setReturnPage(0) }, 250)
+    return () => clearTimeout(timer)
+  }, [search, term])
+  const filters = new URLSearchParams({ include_total: "true", limit: String(pageSize), order_offset: String(orderPage * pageSize),
+    return_offset: String(returnPage * pageSize), search: term, sort_by: sortBy, sort_order: sortOrder })
+  const history = useQuery({
+    queryKey: ["customers", "profile", params.customer_id, filters.toString()],
+    queryFn: ({ signal }) => getCustomerProfilePage(params.customer_id, filters, signal),
+  })
+  if (history.isSuccess && !history.isFetching) {
+    const order = clampPage(orderPage, history.data.order_pagination.total, pageSize)
+    const returned = clampPage(returnPage, history.data.return_pagination.total, pageSize)
+    if (order !== orderPage) setOrderPage(order)
+    if (returned !== returnPage) setReturnPage(returned)
+  }
+  const loading = history.isLoading
+  const error = history.error?.message
+  const profile = error ? undefined : history.data
+  const { currency } = useWorkspaceIdentity()
 
   return (
     <main className="space-y-5">
@@ -117,17 +105,15 @@ export default function CustomerProfilePage() {
         </div>
       </div>
 
+      <CollectionFilters collection={{ search, setSearch, sortBy, sortOrder,
+        setSort: value => { setSortBy(value); resetPages() }, setDirection: value => { setSortOrder(value); resetPages() } }}
+        sorts={{ created_at: "Date", total_amount: "Total" }} label="Search customer history" />
       {loading ? (
-        <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          Loading customer profile...
-        </div>
+        <LoadingState label="Loading customer profile..." />
       ) : null}
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       {!loading && profile ? (
@@ -213,7 +199,7 @@ export default function CustomerProfilePage() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[860px] text-left text-sm">
+                <Table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 font-medium">Date</th>
@@ -251,10 +237,9 @@ export default function CustomerProfilePage() {
                             {order.invoice_number ?? "-"}
                           </td>
                           <td className="px-4 py-3">
-                            <div>{label(order.payment_method)}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {label(order.payment_status)}
-                            </div>
+                            {order.payments.length === 0 ? "Not recorded" : order.payments.map(payment => (
+                              <div key={payment.id}>{label(payment.method)} - {label(payment.status)}</div>
+                            ))}
                           </td>
                           <td className="px-4 py-3 text-right font-medium tabular-nums">
                             {formatMoney(order.total_amount, currency)}
@@ -263,9 +248,10 @@ export default function CustomerProfilePage() {
                       ))
                     )}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </CardContent>
+            <CatalogPager page={orderPage} total={profile.order_pagination.total} pageSize={pageSize} loading={history.isFetching} onPage={setOrderPage} onPageSize={size => { setPageSize(size); resetPages() }} />
           </Card>
 
           <Card className="rounded-lg">
@@ -277,7 +263,7 @@ export default function CustomerProfilePage() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-lg border">
-                <table className="w-full min-w-[860px] text-left text-sm">
+                <Table className="w-full min-w-[860px] text-left text-sm">
                   <thead className="bg-muted/60 text-xs uppercase text-muted-foreground">
                     <tr>
                       <th className="px-4 py-3 font-medium">Date</th>
@@ -329,9 +315,10 @@ export default function CustomerProfilePage() {
                       ))
                     )}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </CardContent>
+            <CatalogPager page={returnPage} total={profile.return_pagination.total} pageSize={pageSize} loading={history.isFetching} onPage={setReturnPage} onPageSize={size => { setPageSize(size); resetPages() }} />
           </Card>
         </>
       ) : null}

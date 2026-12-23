@@ -9,11 +9,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.database.m0_test_guard import PROJECT_URL, load_test_settings, verify_connection
 from tests.m1.link_test_profiles import ACCOUNTS
-from tests.m1.m1_guarded_security_migrate import NEW_HEAD
+from migrations.versions.c83d4e5f6071_enforce_tenant_rls import revision as NEW_HEAD
 
 
 CUSTOMERS = (
@@ -54,13 +54,19 @@ def main() -> None:
                 elif tuple(existing) != (name, business_id):
                     raise RuntimeError("Synthetic customer ID conflict")
         with runtime.connect() as conn:
-            conn.execute(text("SET TRANSACTION READ ONLY"))
             for customer_id, name, business_id in CUSTOMERS:
+                conn.execute(text("SET TRANSACTION READ ONLY"))
+                actor_id = next(profile_id for profile_id, _, actor_business, _ in ACCOUNTS
+                                if actor_business == business_id)
+                conn.execute(text("SELECT set_config('app.actor_id', :actor_id, true)"),
+                             {"actor_id": str(actor_id)})
+                conn.execute(text("SELECT set_config('app.business_id', :business_id, true)"),
+                             {"business_id": str(business_id)})
                 row = conn.execute(text("SELECT name, business_id FROM public.customers WHERE id=:id"),
                                    {"id": customer_id}).one()
                 if tuple(row) != (name, business_id):
                     raise RuntimeError("Runtime fixture mismatch")
-            conn.rollback()
+                conn.rollback()
 
         # Override only identity resolution; route and service queries use the real runtime role.
         os.environ["DATABASE_URL"] = runtime_url
@@ -70,12 +76,14 @@ def main() -> None:
         auth_module.new_auth_client = lambda: SimpleNamespace(auth=SimpleNamespace())
         sys.modules["app.auth.supabase_auth"] = auth_module
         from app.auth.actor import resolve_actor
+        from app.database.tenant_context import bind_verified_actor
+        from app.database.tenant_context import tenant_session
         from app.auth.dependencies import get_current_user
         from app.routes import customers
         from app.services import customer_service
 
-        original_session = customer_service.SessionLocal
-        customer_service.SessionLocal = lambda: Session(runtime)
+        original_tenant_session = customer_service.tenant_session
+        customer_service.tenant_session = lambda actor: tenant_session(actor, sessionmaker(bind=runtime))
         app = FastAPI()
         app.include_router(customers.router)
         try:
@@ -83,6 +91,7 @@ def main() -> None:
                 for index, (profile_id, _, business_id, _) in enumerate(ACCOUNTS):
                     with Session(runtime) as db:
                         db.execute(text("SET TRANSACTION READ ONLY"))
+                        bind_verified_actor(db, profile_id)
                         actor = resolve_actor(db, profile_id)
                         if actor.business_id != business_id:
                             raise RuntimeError("Actor business mismatch")
@@ -101,9 +110,12 @@ def main() -> None:
                     response = client.get("/customers", params={"search": other[1]})
                     if response.status_code != 200 or response.json() != []:
                         raise RuntimeError("Cross-tenant search exposed data")
+                    response = client.get("/customers", params={"business_id": str(other[2])})
+                    if response.status_code != 200 or [row["id"] for row in response.json()] != [str(own[0])]:
+                        raise RuntimeError("Client-supplied tenant selected another business")
         finally:
-            customer_service.SessionLocal = original_session
-        print("PASS: both tenant actors own direct/profile reads 200; cross-tenant IDs/profile reads 404; cross-tenant search empty")
+            customer_service.tenant_session = original_tenant_session
+        print("PASS: own reads 200, sibling IDs 404, sibling search empty, forged tenant selector ignored")
     finally:
         runtime.dispose()
         migrator.dispose()

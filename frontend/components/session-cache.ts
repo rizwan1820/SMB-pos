@@ -7,13 +7,32 @@ export type SessionActor = {
 }
 
 const pendingReads = new Set<AbortController>()
+export const PENDING_LOGOUT_KEY = "smb-pos:pending-logout"
 const SESSION_CHANGE_KEY = "smb-pos:session-change"
 const SESSION_TRANSITION_PREFIX = "smb-pos:session-transition:"
 export const SESSION_CHANGE_EVENT = "smb-pos:session-change"
 let sessionGeneration = 0
 
-function changedSession(): void {
+const retirementListeners = new Set<() => void>()
+
+export function subscribeSessionRetirement(listener: () => void) {
+  retirementListeners.add(listener)
+
+  return () => {
+    retirementListeners.delete(listener)
+  }
+}
+
+function advanceSessionGeneration() {
   sessionGeneration++
+
+  for (const listener of retirementListeners) {
+    listener()
+  }
+}
+
+function changedSession(): void {
+  advanceSessionGeneration()
   abortPendingReads()
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(SESSION_CHANGE_EVENT))
@@ -27,6 +46,20 @@ function changedSession(): void {
 
 export function notifySessionChange(): void {
   changedSession()
+}
+
+const COOKIE_GENERATION = "smb-pos:cookie-generation"
+export function cookieGeneration(): string {
+  return window.localStorage.getItem(COOKIE_GENERATION) || "initial"
+}
+
+export function markLoginAttempt(transition: string): void {
+  window.localStorage.setItem(COOKIE_GENERATION, transition)
+}
+
+export async function withSessionCookieLock<T>(work: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) throw new Error("Session coordination requires HTTPS or localhost and a browser with Web Locks.")
+  return navigator.locks.request("smb-pos:session-cookies", work)
 }
 
 export function beginSessionTransition(): string {
@@ -43,6 +76,7 @@ export function endSessionTransition(id: string): void {
 
 export function isSessionTransitionActive(): boolean {
   try {
+    if (window.localStorage.getItem(PENDING_LOGOUT_KEY)) return true
     for (let index = 0; index < window.localStorage.length; index++) {
       const key = window.localStorage.key(index)
       if (!key?.startsWith(SESSION_TRANSITION_PREFIX)) continue
@@ -56,7 +90,7 @@ export function isSessionTransitionActive(): boolean {
 }
 
 export function isSessionChangeStorageEvent(event: StorageEvent): boolean {
-  return event.key === SESSION_CHANGE_KEY || Boolean(event.key?.startsWith(SESSION_TRANSITION_PREFIX))
+  return event.key === PENDING_LOGOUT_KEY || event.key === SESSION_CHANGE_KEY || Boolean(event.key?.startsWith(SESSION_TRANSITION_PREFIX))
 }
 
 export function currentSessionGeneration(): number {
@@ -135,7 +169,7 @@ export function actorScope(actor: SessionActor): string {
 }
 
 export async function retireCache(client: QueryClient): Promise<void> {
-  sessionGeneration++
+  advanceSessionGeneration()
   abortPendingReads()
   await client.cancelQueries()
   client.clear()

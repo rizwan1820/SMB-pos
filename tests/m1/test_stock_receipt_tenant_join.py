@@ -1,3 +1,4 @@
+from tests.m1.sqlite_supplier_codes import install_supplier_codes
 import unittest
 from datetime import date
 from decimal import Decimal
@@ -24,6 +25,7 @@ class StockReceiptJoinTests(unittest.TestCase):
     def test_cross_business_creator_cannot_be_returned(self):
         engine = create_engine("sqlite+pysqlite:///:memory:",
                                connect_args={"check_same_thread": False}, poolclass=StaticPool)
+        self.addCleanup(install_supplier_codes(engine))
         Base.metadata.create_all(engine)
         a, b, role_a, role_b, profile_a, profile_b = [uuid4() for _ in range(6)]
         supplier_a, valid_receipt, malformed_receipt = uuid4(), uuid4(), uuid4()
@@ -47,7 +49,7 @@ class StockReceiptJoinTests(unittest.TestCase):
             db.commit()
         actor = SimpleNamespace(business_id=a)
         try:
-            with patch.object(stock_receipt_service, "SessionLocal", lambda: Session(engine)):
+            with patch.object(stock_receipt_service, "tenant_session", lambda actor: Session(engine)):
                 self.assertEqual(stock_receipt_service.get_stock_receipt(valid_receipt, actor)["created_by_name"],
                                  "A employee")
                 with self.assertRaises(HTTPException) as denied:

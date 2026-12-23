@@ -1,7 +1,10 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { NativeSelect } from "@/components/ui/native-select"
+
 import { FormEvent } from "react"
-import { Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -50,9 +53,8 @@ export function InventoryActionForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="movement-type">Action</Label>
-          <select
+          <NativeSelect
             id="movement-type"
-            className="h-8 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={action}
             onChange={(event) =>
               onActionChange(event.target.value as InventoryAction)
@@ -64,7 +66,7 @@ export function InventoryActionForm({
             <option value="adjustment_out">Adjustment Out</option>
             <option value="damaged">Damaged</option>
             <option value="lost">Lost</option>
-          </select>
+          </NativeSelect>
         </div>
         <div className="space-y-2">
           <Label htmlFor="quantity">Quantity</Label>
@@ -72,6 +74,7 @@ export function InventoryActionForm({
             id="quantity"
             required
             min="0.001"
+            max="99999999999.999"
             step="0.001"
             type="number"
             value={form.quantity}
@@ -110,14 +113,11 @@ export function InventoryActionForm({
       </div>
 
       {formError ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          {formError}
-        </div>
+        <Feedback>{formError}</Feedback>
       ) : null}
 
       <div className="flex justify-end">
         <Button type="submit" disabled={!selectedProductId || saving}>
-          {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
           {actionLabels[action]}
         </Button>
       </div>

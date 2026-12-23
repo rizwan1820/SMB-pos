@@ -1,7 +1,10 @@
 "use client"
 
+import { Feedback } from "@/components/ui/feedback"
+
+import { usePagedCollection, CollectionFilters } from "@/components/ui/paged-collection"
 import { useQuery } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import {
   Card,
@@ -14,49 +17,27 @@ import { OrderDetailPanel } from "@/app/(app)/orders/_components/order-detail-pa
 import { OrdersTable } from "@/app/(app)/orders/_components/orders-table"
 import {
   getOrder,
-  getOrderCustomers,
-  getOrderProducts,
-  getOrders,
 } from "@/app/(app)/orders/_lib/order-api"
 import type { OrderSummary } from "@/app/(app)/orders/_lib/order-types"
 
 export default function OrdersPage() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null)
 
-  const ordersQuery = useQuery({ queryKey: ["orders"], queryFn: getOrders })
-  const productsQuery = useQuery({
-    queryKey: ["orders", "products"],
-    queryFn: getOrderProducts,
-  })
-  const customersQuery = useQuery({
-    queryKey: ["orders", "customers"],
-    queryFn: getOrderCustomers,
-  })
+  const [orderPage, setOrderPage] = useState(0)
+  const ordersQuery = usePagedCollection<OrderSummary>({ path: "/orders", queryKey: ["orders", "page"], page: orderPage, setPage: setOrderPage, sort: "created_at" })
   const orderDetailQuery = useQuery({
     queryKey: ["orders", "detail", selectedOrderId],
     queryFn: () => getOrder(selectedOrderId as string),
     enabled: Boolean(selectedOrderId),
   })
 
-  const orders = ordersQuery.data ?? []
-  const products = productsQuery.data ?? []
-  const customers = customersQuery.data ?? []
+  const orders = ordersQuery.items
   const selectedOrder = orderDetailQuery.data ?? null
   const error =
-    (ordersQuery.error instanceof Error ? ordersQuery.error.message : null) ??
-    (productsQuery.error instanceof Error ? productsQuery.error.message : null) ??
-    (customersQuery.error instanceof Error ? customersQuery.error.message : null)
+    ordersQuery.error instanceof Error ? ordersQuery.error.message : null
   const detailError =
     orderDetailQuery.error instanceof Error ? orderDetailQuery.error.message : null
 
-  const productNameById = useMemo(
-    () => new Map(products.map((product) => [product.id, product.name])),
-    [products]
-  )
-  const customerNameById = useMemo(
-    () => new Map(customers.map((customer) => [customer.id, customer.name])),
-    [customers]
-  )
 
   async function selectOrder(order: OrderSummary) {
     setSelectedOrderId(order.id)
@@ -72,9 +53,7 @@ export default function OrdersPage() {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          {error}
-        </div>
+        <Feedback>{error}</Feedback>
       ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(420px,520px)]">
@@ -86,13 +65,14 @@ export default function OrdersPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <CollectionFilters collection={ordersQuery} sorts={{ created_at: "Date", total_amount: "Total", status: "Status" }} />
             <OrdersTable
               orders={orders}
-              customerNameById={customerNameById}
               selectedOrderId={selectedOrderId}
               loading={ordersQuery.isLoading}
               onSelectOrder={selectOrder}
             />
+            {ordersQuery.pager}
           </CardContent>
         </Card>
 
@@ -106,8 +86,6 @@ export default function OrdersPage() {
           <CardContent>
             <OrderDetailPanel
               order={selectedOrder}
-              customerNameById={customerNameById}
-              productNameById={productNameById}
               loading={orderDetailQuery.isLoading}
               error={detailError}
             />

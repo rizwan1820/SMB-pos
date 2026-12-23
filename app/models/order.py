@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +12,12 @@ from app.database.base import Base
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
+        Index(
+            "ix_orders_business_created_at",
+            "business_id",
+            text("created_at DESC"),
+            postgresql_include=["id"],
+        ),
         Index(
             "ix_orders_business_status_created_at",
             "business_id",

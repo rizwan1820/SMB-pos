@@ -1,8 +1,9 @@
-from decimal import Decimal
 from enum import Enum
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.stock_quantity import StockQuantity
 
 
 class RefundMethod(str, Enum):
@@ -13,7 +14,7 @@ class RefundMethod(str, Enum):
 
 class ReturnItemRequest(BaseModel):
     order_item_id: UUID
-    quantity: Decimal = Field(gt=0)
+    quantity: StockQuantity
 
 
 class ReturnRequest(BaseModel):

@@ -1,4 +1,6 @@
+import { validatePage } from "@/lib/pagination"
 import { sessionFetch } from "@/components/session-cache"
+import type { PageSize, SortOrder, PaginatedResponse } from "@/lib/pagination"
 import type {
   Customer,
   CustomerFormState,
@@ -57,8 +59,8 @@ function customerPayload(form: CustomerFormState) {
   }
 }
 
-export async function getCustomers(search: string) {
-  const params = new URLSearchParams()
+export async function getCustomers(search: string, page: number, activeOnly = false) {
+  const params = new URLSearchParams({ limit: "25", offset: String(page * 25), active_only: String(activeOnly) })
 
   if (search.trim()) {
     params.set("search", search.trim())
@@ -91,6 +93,47 @@ export async function archiveCustomer(customerId: string) {
   })
 }
 
-export async function getCustomerProfile(customerId: string) {
-  return fetchJson<CustomerProfile>(`/customers/${customerId}/profile`)
+export async function getCustomerProfile(customerId: string, orderPage = 0, returnPage = 0) {
+  return fetchJson<CustomerProfile>(`/customers/${customerId}/profile?limit=25&order_offset=${orderPage * 25}&return_offset=${returnPage * 25}`)
+}
+
+export type CustomerSortField = "name" | "phone" | "email" | "customer_type" | "status"
+
+export async function getCustomersPage(filters: {
+  page: number
+  pageSize: PageSize
+  search: string
+  sortBy: CustomerSortField
+  sortOrder: SortOrder
+  activeOnly?: boolean
+}, signal?: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(filters.pageSize),
+    offset: String(filters.page * filters.pageSize),
+    include_total: "true",
+    sort_by: filters.sortBy,
+    sort_order: filters.sortOrder,
+    active_only: String(filters.activeOnly ?? false),
+  })
+
+  if (filters.search.trim()) {
+    params.set("search", filters.search.trim())
+  }
+
+  const data = await fetchJson<PaginatedResponse<Customer>>(
+    `/customers?${params.toString()}`,
+    { signal },
+  )
+  return validatePage<Customer>(data, filters.pageSize, filters.page * filters.pageSize)
+}
+
+export async function getCustomerProfilePage(customerId: string, params: URLSearchParams, signal?: AbortSignal) {
+  const data = await fetchJson<Omit<CustomerProfile, "orders"> & {
+    order_pagination: { total: number; limit: number; offset: number };
+    return_pagination: { total: number; limit: number; offset: number };
+    orders: (CustomerProfile["orders"][number] & { payments: { id: string; method: string; status: string }[] })[];
+  }>(`/customers/${customerId}/profile?${params}`, { signal })
+  validatePage({ ...data.order_pagination, items: data.orders }, Number(params.get("limit")), Number(params.get("order_offset")))
+  validatePage({ ...data.return_pagination, items: data.returns }, Number(params.get("limit")), Number(params.get("return_offset")))
+  return data
 }

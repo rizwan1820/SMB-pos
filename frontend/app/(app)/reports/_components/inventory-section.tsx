@@ -1,14 +1,12 @@
 "use client"
 
-import {
-  formatDateTime,
-  formatMoney,
-  formatQuantity,
-} from "@/app/(app)/reports/_lib/report-api"
+import { useMoneyFormatter } from "@/lib/use-money-formatter"
+import { formatDateTime, formatQuantity } from "@/app/(app)/reports/_lib/report-api"
 import type { InventoryReport } from "@/app/(app)/reports/_lib/report-types"
 import { ReportTable } from "@/app/(app)/reports/_components/report-table"
 
 type InventorySectionProps = {
+  movementPager?: React.ReactNode
   report: InventoryReport
 }
 
@@ -18,7 +16,8 @@ function movementLabel(value: string) {
   )
 }
 
-export function InventorySection({ report }: InventorySectionProps) {
+export function InventorySection({ report, movementPager }: InventorySectionProps) {
+  const formatMoney = useMoneyFormatter()
   return (
     <div className="grid gap-4">
       <div className="rounded-lg border bg-card p-4">
@@ -95,6 +94,7 @@ export function InventorySection({ report }: InventorySectionProps) {
           { header: "Notes", cell: (row) => row.notes ?? "-" },
         ]}
       />
+      {movementPager}
     </div>
   )
 }
